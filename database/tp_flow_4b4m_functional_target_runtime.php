@@ -33,6 +33,30 @@ $responsibleId = 4613;
 $roleId = 1001;
 $permissionId = 698;
 
+final class TpFlow4b4nFailingOutboxRepository implements \App\Domain\Tickets\ProductTicketEmailOutboxRepositoryContract
+{
+    public function __construct(
+        private readonly \App\Domain\Tickets\ProductTicketEmailOutboxRepositoryContract $delegate,
+        private readonly string $event
+    ) {}
+    public function findTicketContext(int $ticketId): ?array { return $this->delegate->findTicketContext($ticketId); }
+    public function currentDatabaseName(): string { return $this->delegate->currentDatabaseName(); }
+    public function qaFixtureRelationCounts(int $ticketId): array { return $this->delegate->qaFixtureRelationCounts($ticketId); }
+    public function findLineContext(int $ticketId, int $partidaId): ?array { return $this->delegate->findLineContext($ticketId, $partidaId); }
+    public function findLinesContext(int $ticketId): array { return $this->delegate->findLinesContext($ticketId); }
+    public function countAttachments(int $ticketId): int { return $this->delegate->countAttachments($ticketId); }
+    public function findByDedupeKey(string $dedupeKey): ?array { return $this->delegate->findByDedupeKey($dedupeKey); }
+    public function insertPending(array $data): array
+    {
+        if (($data['evento'] ?? null) === $this->event) {
+            throw new RuntimeException('TPFLOW4B4O_INJECTED_OUTBOX_FAILURE:' . $this->event);
+        }
+        return $this->delegate->insertPending($data);
+    }
+    public function markSent(int $id, ?int $expectedAttempts = null, ?string $expectedLastAttemptAt = null): array { return $this->delegate->markSent($id, $expectedAttempts, $expectedLastAttemptAt); }
+    public function markError(int $id, string $safeMessage, ?int $expectedAttempts = null, ?string $expectedLastAttemptAt = null): array { return $this->delegate->markError($id, $safeMessage, $expectedAttempts, $expectedLastAttemptAt); }
+}
+
 $paths = require $base . '/config/paths.php';
 foreach ($paths as $constant => $path) {
     if (!defined($constant)) {
@@ -157,17 +181,19 @@ $mailConfiguration = new \App\Domain\Mail\MailConfigurationService(
     new \App\Infrastructure\Repositories\MailConfigurationRepository($write)
 );
 $appConfig = require $base . '/config/app.php';
+$templateRenderer = new \App\Domain\Mail\ProductTicketEmailTemplateRenderer();
+$payloadBuilder = new \App\Domain\Mail\ProductTicketEmailTemplatePayloadBuilder(
+    (string) ($appConfig['url'] ?? 'http://localhost:8000'),
+    (string) ($appConfig['timezone'] ?? 'America/Mexico_City'),
+    true
+);
+$outboxRepository = new \App\Infrastructure\Repositories\ProductTicketEmailOutboxRepository($write);
+$outboxService = new \App\Domain\Tickets\ProductTicketEmailOutboxService(
+    $outboxRepository, $templateRenderer, $payloadBuilder
+);
 $notifications = new \App\Domain\Tickets\ProductTicketEmailNotificationService(
     $mailConfiguration,
-    new \App\Domain\Tickets\ProductTicketEmailOutboxService(
-        new \App\Infrastructure\Repositories\ProductTicketEmailOutboxRepository($write),
-        new \App\Domain\Mail\ProductTicketEmailTemplateRenderer(),
-        new \App\Domain\Mail\ProductTicketEmailTemplatePayloadBuilder(
-            (string) ($appConfig['url'] ?? 'http://localhost:8000'),
-            (string) ($appConfig['timezone'] ?? 'America/Mexico_City'),
-            true
-        )
-    )
+    $outboxService
 );
 $ticketsRepository = new \App\Infrastructure\Repositories\ProductRequestTicketRepository($write);
 $tickets = new \App\Domain\Tickets\ProductRequestTicketService(
@@ -259,6 +285,34 @@ if ($mode === '--full') {
             );
             $outboxStatement->execute(['ticket_id' => $ticketId]);
             $outbox = $outboxStatement->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($outbox as $mail) {
+                $eventName = (string) ($mail['evento'] ?? '');
+                $templateName = (string) ($mail['plantilla'] ?? '');
+                if ($eventName === ''
+                    || $templateName === ''
+                    || (in_array($eventName, ['COMENTARIO_AGREGADO', 'ADJUNTO_CARGADO'], true) && $templateName !== 'ticket_activity')
+                    || trim((string) ($mail['destinatario_email'] ?? '')) === ''
+                    || trim((string) ($mail['subject'] ?? '')) === ''
+                    || trim((string) ($mail['text'] ?? '')) === ''
+                    || trim((string) ($mail['dedupe_key'] ?? '')) === '') {
+                    throw new RuntimeException('FULL_OUTBOX_ASSERTION_FAILED');
+                }
+                if (str_contains((string) $mail['text'], 'storage/private') || str_contains((string) $mail['text'], 'base64,')) {
+                    throw new RuntimeException('FULL_OUTBOX_PHYSICAL_ATTACHMENT_ASSERTION_FAILED');
+                }
+                $seenRecipients = [];
+                $recipients = [strtolower(trim((string) $mail['destinatario_email']))];
+                $cc = json_decode((string) ($mail['cc_json'] ?? '[]'), true);
+                if (is_array($cc)) {
+                    foreach ($cc as $email) {
+                        if (is_scalar($email)) { $recipients[] = strtolower(trim((string) $email)); }
+                    }
+                }
+                foreach ($recipients as $recipient) {
+                    if ($recipient !== '' && isset($seenRecipients[$recipient])) { throw new RuntimeException('FULL_OUTBOX_RECIPIENT_DEDUPE_ASSERTION_FAILED'); }
+                    if ($recipient !== '') { $seenRecipients[$recipient] = true; }
+                }
+            }
             $scenario['rows_before_rollback'] = count($outbox)
                 + count($ticketsRepository->listEventos($ticketId))
                 + count($ticketsRepository->listComentarios($ticketId))
@@ -279,6 +333,46 @@ if ($mode === '--full') {
         }
     };
 
+    $failureResults = ['comment_exception' => false, 'attachment_exception' => false];
+    $failureNotifications = new \App\Domain\Tickets\ProductTicketEmailNotificationService(
+        $mailConfiguration,
+        new \App\Domain\Tickets\ProductTicketEmailOutboxService(
+            new TpFlow4b4nFailingOutboxRepository($outboxRepository, 'COMENTARIO_AGREGADO'),
+            $templateRenderer, $payloadBuilder
+        )
+    );
+    $scenarioTickets = new \App\Domain\Tickets\ProductRequestTicketService($ticketsRepository, $failureNotifications, $resolver);
+    $runScenario('comment_outbox_failure', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, &$failureResults, $scope, $responsibleId, $responsibleEmail, $writePdo): array {
+        try { $scenarioTickets->agregarComentario($ticketId, null, 'injected comment failure', $responsibleId, $scope, $responsibleEmail); }
+        catch (RuntimeException $exception) {
+            $failureResults['comment_exception'] = str_contains($exception->getMessage(), 'TPFLOW4B4O_INJECTED_OUTBOX_FAILURE');
+            if ($writePdo->inTransaction()) { $writePdo->rollBack(); }
+        }
+        if (!$failureResults['comment_exception']) { throw new RuntimeException('FULL_COMMENT_FAILURE_NOT_OBSERVED'); }
+        return [];
+    });
+    $failureNotifications = new \App\Domain\Tickets\ProductTicketEmailNotificationService(
+        $mailConfiguration,
+        new \App\Domain\Tickets\ProductTicketEmailOutboxService(
+            new TpFlow4b4nFailingOutboxRepository($outboxRepository, 'ADJUNTO_CARGADO'),
+            $templateRenderer, $payloadBuilder
+        )
+    );
+    $scenarioTickets = new \App\Domain\Tickets\ProductRequestTicketService($ticketsRepository, $failureNotifications, $resolver);
+    $runScenario('attachment_outbox_failure', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, &$failureResults, $scope, $responsibleId, $responsibleEmail, $marker, $writePdo): array {
+        $path = tempnam(sys_get_temp_dir(), 'tpflow4bo_');
+        if ($path === false) { throw new RuntimeException('FULL_ATTACHMENT_FAILURE_TEMPFILE_FAILED'); }
+        file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
+        try { $scenarioTickets->agregarAdjunto($ticketId, null, ['name' => $marker . '-failure.png', 'type' => 'image/png', 'tmp_name' => $path, 'error' => UPLOAD_ERR_OK, 'size' => filesize($path)], $responsibleId, $scope, $responsibleEmail); }
+        catch (RuntimeException $exception) {
+            $failureResults['attachment_exception'] = str_contains($exception->getMessage(), 'TPFLOW4B4O_INJECTED_OUTBOX_FAILURE');
+            if ($writePdo->inTransaction()) { $writePdo->rollBack(); }
+        }
+        if (is_file($path)) { @unlink($path); }
+        if (!$failureResults['attachment_exception']) { throw new RuntimeException('FULL_ATTACHMENT_FAILURE_NOT_OBSERVED'); }
+        return ['file_paths' => [$path]];
+    });
+    $scenarioTickets = $tickets;
     $runScenario('comment_responsible_to_requester', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $responsibleId, $responsibleEmail): array {
         $scenarioTickets->agregarComentario($ticketId, null, 'full responsible comment', $responsibleId, $scope, $responsibleEmail);
         return [];
@@ -313,13 +407,22 @@ if ($mode === '--full') {
         }
         return ['file_paths' => array_values(array_unique($paths))];
     });
-    $runScenario('cancelled_terminal', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $responsibleId, $responsibleEmail): array {
+    $runScenario('cancelled_terminal', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $ticketsRepository, $writePdo, $scope, $responsibleId, $responsibleEmail, $marker): array {
         $scenarioTickets->cancelarTicket($ticketId, 'full terminal test', $responsibleId, $responsibleEmail, $scope);
-        foreach ([
-            static fn (): mixed => $scenarioTickets->agregarComentario($ticketId, null, 'must deny', $responsibleId, $scope, $responsibleEmail),
-        ] as $attempt) {
-            try { $attempt(); throw new RuntimeException('FULL_CANCELLED_COMMENT_NOT_DENIED'); } catch (\Throwable $e) { if ($e instanceof RuntimeException && $e->getMessage() === 'FULL_CANCELLED_COMMENT_NOT_DENIED') { throw $e; } }
-        }
+        $beforePartida = $ticketsRepository->listPartidas($ticketId)[0] ?? [];
+        $beforeEvents = count($ticketsRepository->listEventos($ticketId));
+        $beforeOutbox = (int) $writePdo->query('SELECT COUNT(*) FROM tickets_productos_correos WHERE ticket_id = ' . (int) $ticketId)->fetchColumn();
+        try { $scenarioTickets->resolverPartida($ticketId, $partidaId, 'APROBAR', ['descripcion_autorizada' => 'must deny'], $responsibleId, $responsibleEmail, $scope); throw new RuntimeException('FULL_CANCELLED_RESOLVE_NOT_DENIED'); } catch (\Throwable $e) { if ($e instanceof RuntimeException && $e->getMessage() === 'FULL_CANCELLED_RESOLVE_NOT_DENIED') { throw $e; } }
+        try { $scenarioTickets->agregarComentario($ticketId, null, 'must deny', $responsibleId, $scope, $responsibleEmail); throw new RuntimeException('FULL_CANCELLED_COMMENT_NOT_DENIED'); } catch (\Throwable $e) { if ($e instanceof RuntimeException && $e->getMessage() === 'FULL_CANCELLED_COMMENT_NOT_DENIED') { throw $e; } }
+        $path = tempnam(sys_get_temp_dir(), 'tpflow4bc_');
+        if ($path === false) { throw new RuntimeException('FULL_CANCELLED_ATTACHMENT_TEMPFILE_FAILED'); }
+        file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
+        try { $scenarioTickets->agregarAdjunto($ticketId, null, ['name' => $marker . '-cancelled.png', 'type' => 'image/png', 'tmp_name' => $path, 'error' => UPLOAD_ERR_OK, 'size' => filesize($path)], $responsibleId, $scope, $responsibleEmail); throw new RuntimeException('FULL_CANCELLED_ATTACHMENT_NOT_DENIED'); } catch (\Throwable $e) { if ($e instanceof RuntimeException && $e->getMessage() === 'FULL_CANCELLED_ATTACHMENT_NOT_DENIED') { throw $e; } }
+        if (is_file($path)) { @unlink($path); }
+        $afterPartida = $ticketsRepository->listPartidas($ticketId)[0] ?? [];
+        $afterEvents = count($ticketsRepository->listEventos($ticketId));
+        $afterOutbox = (int) $writePdo->query('SELECT COUNT(*) FROM tickets_productos_correos WHERE ticket_id = ' . (int) $ticketId)->fetchColumn();
+        if (($beforePartida['estado'] ?? null) !== ($afterPartida['estado'] ?? null) || $beforeEvents !== $afterEvents || $beforeOutbox !== $afterOutbox) { throw new RuntimeException('FULL_CANCELLED_TERMINAL_MUTATION_DETECTED'); }
         return [];
     });
     $emptyResolver = new class implements \App\Domain\Tickets\ResponsibleRecipientResolverInterface {
@@ -347,7 +450,7 @@ if ($mode === '--full') {
     });
     echo json_encode([
         'status' => 'PASS', 'mode' => 'full', 'scenario_count' => count($scenarioLedger),
-        'scenario_ledger' => $scenarioLedger, 'persistent_rows_after' => 0,
+        'scenario_ledger' => $scenarioLedger, 'failure_injection' => $failureResults, 'persistent_rows_after' => 0,
         'persistent_files_after' => 0, 'qa_fixtures_preserved' => true,
         'smtp_connections' => 0, 'email_sent' => false, 'worker_runtime_executed' => false,
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;

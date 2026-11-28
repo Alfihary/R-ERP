@@ -19,10 +19,16 @@ foreach ([
     'tickets_productos_correos', 'series_documentales', 'DELETE FROM', 'r_erp_db_core_0_test',
     'consulta@localhost', 'r_erp_tickets_write@localhost',
     'smtp_connections', 'worker_runtime_executed',
+    'TpFlow4b4nFailingOutboxRepository',
+    'TPFLOW4B4O_INJECTED_OUTBOX_FAILURE',
+    'comment_outbox_failure', 'attachment_outbox_failure',
+    'FULL_OUTBOX_ASSERTION_FAILED',
+    'FULL_OUTBOX_RECIPIENT_DEDUPE_ASSERTION_FAILED',
+    'FULL_ATTACHMENT_FAILURE_NOT_OBSERVED',
 ] as $needle) {
     if (!str_contains($source, $needle)) { throw new RuntimeException('harness_contract_missing:' . $needle); }
 }
-foreach (['comment_responsible_to_requester', 'comment_requester_to_responsibles', 'comment_dedupe_occurrences', 'attachment_both_directions', 'cancelled_terminal', 'zero_responsible', 'final_approval_single_outbox', 'final_rejection_single_outbox'] as $scenario) {
+foreach (['comment_responsible_to_requester', 'comment_requester_to_responsibles', 'comment_dedupe_occurrences', 'attachment_both_directions', 'comment_outbox_failure', 'attachment_outbox_failure', 'cancelled_terminal', 'zero_responsible', 'final_approval_single_outbox', 'final_rejection_single_outbox'] as $scenario) {
     if (!str_contains($source, $scenario)) { throw new RuntimeException('full_scenario_missing:' . $scenario); }
 }
 foreach (['transaction_started', 'transaction_rolled_back', 'rows_before_rollback', 'rows_after_rollback', 'persistent_rows_after'] as $ledgerField) {
