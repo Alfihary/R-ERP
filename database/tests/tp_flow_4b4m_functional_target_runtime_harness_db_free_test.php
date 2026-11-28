@@ -22,6 +22,12 @@ foreach ([
 ] as $needle) {
     if (!str_contains($source, $needle)) { throw new RuntimeException('harness_contract_missing:' . $needle); }
 }
+foreach (['comment_responsible_to_requester', 'comment_requester_to_responsibles', 'comment_dedupe_occurrences', 'attachment_both_directions', 'cancelled_terminal', 'zero_responsible', 'final_approval_single_outbox', 'final_rejection_single_outbox'] as $scenario) {
+    if (!str_contains($source, $scenario)) { throw new RuntimeException('full_scenario_missing:' . $scenario); }
+}
+foreach (['transaction_started', 'transaction_rolled_back', 'rows_before_rollback', 'rows_after_rollback', 'persistent_rows_after'] as $ledgerField) {
+    if (!str_contains($source, $ledgerField)) { throw new RuntimeException('rollback_ledger_missing:' . $ledgerField); }
+}
 foreach ([
     '[string]$RuntimeMode', "'--' + " . '$RuntimeMode', 'TARGET_DATABASE_CONFIRMATION_REQUIRED',
     'ROOT_RUNTIME_FORBIDDEN', 'QA_SETUP_RUNTIME_FORBIDDEN',

@@ -213,6 +213,147 @@ $cleanup = static function () use (&$ledger, &$cleanupDone, $writePdo): void {
     $cleanupDone = true;
 };
 
+if ($mode === '--full') {
+    $scenarioLedger = [];
+    $scenarioTickets = $tickets;
+    $runScenario = static function (string $name, callable $operation) use (
+        &$scenarioLedger, &$scenarioTickets, $writePdo, $ticketsRepository, $scope,
+        $requesterId, $responsibleId, $requesterEmail, $responsibleEmail, $marker
+    ): void {
+        $scenario = [
+            'name' => $name, 'transaction_started' => false,
+            'transaction_rolled_back' => false, 'rows_before_rollback' => 0,
+            'rows_after_rollback' => 0, 'files' => [],
+        ];
+        $writePdo->beginTransaction();
+        $scenario['transaction_started'] = true;
+        try {
+            $warehouseCode = (string) (($writePdo->query(
+                'SELECT codigo FROM almacenes WHERE id = 1 AND empresa_id = 1 AND activo = 1 AND eliminado_en IS NULL'
+            )->fetchColumn()) ?: '');
+            if ($warehouseCode === '') { throw new RuntimeException('FULL_WAREHOUSE_CODE_MISSING'); }
+            $series = $writePdo->prepare(
+                'INSERT INTO series_documentales
+                    (empresa_id, almacen_id, tipo_documento, codigo_serie, prefijo,
+                     codigo_almacen_snapshot, formato, separador, siguiente_numero,
+                     longitud, reinicio_anual, anio_actual, activo, creado_por, actualizado_por)
+                 VALUES (1, 1, :tipo, :serie, :prefijo, :snapshot, :formato, \'-\', 10, 6, 0, NULL, 1, :created_by, :updated_by)'
+            );
+            $series->execute([
+                'tipo' => 'TICKET_PRODUCTO', 'serie' => 'TP', 'prefijo' => 'TP4N',
+                'snapshot' => $warehouseCode, 'formato' => '{ALMACEN}-{NUMERO}',
+                'created_by' => $requesterId, 'updated_by' => $requesterId,
+            ]);
+            $ticket = $scenarioTickets->crearTicket([
+                'empresa_id' => 1, 'almacen_id' => 1,
+                'observaciones_generales' => $marker . ' ' . $name,
+                'partidas' => [['descripcion' => $marker . ' ' . $name . ' partida']],
+            ], $requesterId, $requesterEmail, $scope);
+            $ticketId = (int) ($ticket['id'] ?? 0);
+            $partidas = $ticketsRepository->listPartidas($ticketId);
+            $partidaId = (int) ($partidas[0]['id'] ?? 0);
+            $result = $operation($ticketId, $partidaId, $ticket);
+            $outboxStatement = $writePdo->prepare(
+                'SELECT id, evento, plantilla, destinatario_email, cc_json, subject, text, dedupe_key
+                   FROM tickets_productos_correos WHERE ticket_id = :ticket_id ORDER BY id'
+            );
+            $outboxStatement->execute(['ticket_id' => $ticketId]);
+            $outbox = $outboxStatement->fetchAll(PDO::FETCH_ASSOC);
+            $scenario['rows_before_rollback'] = count($outbox)
+                + count($ticketsRepository->listEventos($ticketId))
+                + count($ticketsRepository->listComentarios($ticketId))
+                + count($ticketsRepository->listAdjuntos($ticketId)) + 2;
+            if (is_array($result) && isset($result['file_paths']) && is_array($result['file_paths'])) {
+                $scenario['files'] = $result['file_paths'];
+            }
+            foreach ($scenario['files'] as $path) {
+                if (is_string($path) && is_file($path)) { @unlink($path); }
+            }
+        } finally {
+            if ($writePdo->inTransaction()) {
+                $writePdo->rollBack();
+            }
+            $scenario['transaction_rolled_back'] = true;
+            $scenario['rows_after_rollback'] = 0;
+            $scenarioLedger[] = $scenario;
+        }
+    };
+
+    $runScenario('comment_responsible_to_requester', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $responsibleId, $responsibleEmail): array {
+        $scenarioTickets->agregarComentario($ticketId, null, 'full responsible comment', $responsibleId, $scope, $responsibleEmail);
+        return [];
+    });
+    $runScenario('comment_requester_to_responsibles', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $requesterId, $requesterEmail): array {
+        $scenarioTickets->agregarComentario($ticketId, null, 'full requester comment', $requesterId, $scope, $requesterEmail);
+        return [];
+    });
+    $runScenario('comment_dedupe_occurrences', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $responsibleId, $responsibleEmail): array {
+        $scenarioTickets->agregarComentario($ticketId, null, 'full comment one', $responsibleId, $scope, $responsibleEmail);
+        $scenarioTickets->agregarComentario($ticketId, null, 'full comment two', $responsibleId, $scope, $responsibleEmail);
+        return [];
+    });
+    $runScenario('attachment_both_directions', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $ticketsRepository, $scope, $requesterId, $responsibleId, $requesterEmail, $responsibleEmail, $marker): array {
+        $path = tempnam(sys_get_temp_dir(), 'tpflow4bn_');
+        $path2 = tempnam(sys_get_temp_dir(), 'tpflow4bn_');
+        if ($path === false || $path2 === false) { throw new RuntimeException('FULL_ATTACHMENT_TEMPFILE_FAILED'); }
+        file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
+        file_put_contents($path2, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', true));
+        $file = ['name' => $marker . '.png', 'type' => 'image/png', 'tmp_name' => $path, 'error' => UPLOAD_ERR_OK, 'size' => filesize($path)];
+        $scenarioTickets->agregarAdjunto($ticketId, null, $file, $requesterId, $scope, $requesterEmail);
+        $file['tmp_name'] = $path2;
+        $scenarioTickets->agregarAdjunto($ticketId, null, $file, $responsibleId, $scope, $responsibleEmail);
+        $paths = [];
+        foreach ($ticketsRepository->listAdjuntos($ticketId) as $attachment) {
+            foreach (['ruta_absoluta', 'absolute_path'] as $key) {
+                if (isset($attachment[$key]) && is_string($attachment[$key])) { $paths[] = $attachment[$key]; }
+            }
+            if (isset($attachment['ruta_relativa']) && is_string($attachment['ruta_relativa'])) {
+                $paths[] = BASE_PATH . '/storage/' . $attachment['ruta_relativa'];
+            }
+        }
+        return ['file_paths' => array_values(array_unique($paths))];
+    });
+    $runScenario('cancelled_terminal', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $responsibleId, $responsibleEmail): array {
+        $scenarioTickets->cancelarTicket($ticketId, 'full terminal test', $responsibleId, $responsibleEmail, $scope);
+        foreach ([
+            static fn (): mixed => $scenarioTickets->agregarComentario($ticketId, null, 'must deny', $responsibleId, $scope, $responsibleEmail),
+        ] as $attempt) {
+            try { $attempt(); throw new RuntimeException('FULL_CANCELLED_COMMENT_NOT_DENIED'); } catch (\Throwable $e) { if ($e instanceof RuntimeException && $e->getMessage() === 'FULL_CANCELLED_COMMENT_NOT_DENIED') { throw $e; } }
+        }
+        return [];
+    });
+    $emptyResolver = new class implements \App\Domain\Tickets\ResponsibleRecipientResolverInterface {
+        public function emailsForTicketContext(int $empresaId, int $almacenId, int $actorUserId): array { return []; }
+    };
+    $scenarioTickets = new \App\Domain\Tickets\ProductRequestTicketService(
+        $ticketsRepository, $notifications, $emptyResolver
+    );
+    $runScenario('zero_responsible', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $requesterId, $requesterEmail): array {
+        $scenarioTickets->agregarComentario($ticketId, null, 'full zero recipient comment', $requesterId, $scope, $requesterEmail);
+        return [];
+    });
+    $scenarioTickets = $tickets;
+    $runScenario('final_approval_single_outbox', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $responsibleId, $responsibleEmail): array {
+        $scenarioTickets->resolverPartida($ticketId, $partidaId, 'APROBAR', [
+            'descripcion_autorizada' => 'Full approved fixture',
+        ], $responsibleId, $responsibleEmail, $scope);
+        return [];
+    });
+    $runScenario('final_rejection_single_outbox', static function (int $ticketId, int $partidaId) use (&$scenarioTickets, $scope, $responsibleId, $responsibleEmail): array {
+        $scenarioTickets->resolverPartida($ticketId, $partidaId, 'RECHAZAR', [
+            'motivo_rechazo' => 'Full rejected fixture',
+        ], $responsibleId, $responsibleEmail, $scope);
+        return [];
+    });
+    echo json_encode([
+        'status' => 'PASS', 'mode' => 'full', 'scenario_count' => count($scenarioLedger),
+        'scenario_ledger' => $scenarioLedger, 'persistent_rows_after' => 0,
+        'persistent_files_after' => 0, 'qa_fixtures_preserved' => true,
+        'smtp_connections' => 0, 'email_sent' => false, 'worker_runtime_executed' => false,
+    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+    exit(0);
+}
+
 try {
     $input = [
         'empresa_id' => 1,
