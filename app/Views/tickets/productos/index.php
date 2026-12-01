@@ -298,9 +298,9 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                                         <div class="ticket-products__progress">
                                             <strong class="ticket-products__progress-total"><?= e((string) $totalPartidas) ?> <?= e($partidaWord) ?></strong>
                                             <span class="ticket-products__progress-breakdown">
-                                                <?= e($ticket['partidas_en_revision'] ?? '0') ?> pend. ·
-                                                <?= e($ticket['partidas_aprobadas'] ?? '0') ?> apr. ·
-                                                <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rech.
+                                                <span class="ticket-products__progress-token"><?= e($ticket['partidas_en_revision'] ?? '0') ?> pend.</span>
+                                                <span class="ticket-products__progress-token">· <?= e($ticket['partidas_aprobadas'] ?? '0') ?> apr.</span>
+                                                <span class="ticket-products__progress-token">· <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rech.</span>
                                             </span>
                                         </div>
                                     </td>

@@ -4268,17 +4268,38 @@
 
     .ticket-products__index .ticket-products__table td:nth-child(6) {
         min-width: 0;
+        display: block;
+    }
+
+    .ticket-products__index .ticket-products__table td:nth-child(6)::before {
+        display: block;
+        margin-bottom: 0.35rem;
     }
 
     .ticket-products__index .ticket-products__progress {
         min-width: 0;
         display: block;
+        width: 100%;
     }
 
     .ticket-products__index .ticket-products__progress-total,
     .ticket-products__index .ticket-products__progress-breakdown {
         overflow-wrap: normal;
         word-break: normal;
+        white-space: normal;
+    }
+
+    .ticket-products__index .ticket-products__progress-total {
+        white-space: nowrap;
+    }
+
+    .ticket-products__index .ticket-products__progress-breakdown {
+        display: block;
+        white-space: nowrap;
+    }
+
+    .ticket-products__index .ticket-products__progress-token {
+        white-space: nowrap;
     }
 
     .ticket-products__index .ticket-products__table td:last-child .button {
