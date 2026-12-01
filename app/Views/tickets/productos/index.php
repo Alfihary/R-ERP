@@ -244,6 +244,16 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                                 $createdAt = trim((string) ($ticket['created_at'] ?? ''));
                                 $createdDate = '—';
                                 $createdDatePart = substr($createdAt, 0, 10);
+                                $totalPartidas = (int) ($ticket['total_partidas'] ?? 0);
+                                $partidaWord = $totalPartidas === 1 ? 'partida' : 'partidas';
+                                $progressLabel = sprintf(
+                                    '%d %s: %d pendientes, %d aprobadas, %d rechazadas',
+                                    $totalPartidas,
+                                    $partidaWord,
+                                    (int) ($ticket['partidas_en_revision'] ?? 0),
+                                    (int) ($ticket['partidas_aprobadas'] ?? 0),
+                                    (int) ($ticket['partidas_rechazadas'] ?? 0)
+                                );
 
                                 if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $createdDatePart) === 1) {
                                     [$year, $month, $day] = array_map('intval', explode('-', $createdDatePart));
@@ -261,7 +271,9 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                                             <span class="ticket-products__entity-mark" aria-hidden="true"><?= e($entityMark($ticket['empresa_nombre'] ?? '')) ?></span>
                                             <span>
                                                 <strong><?= e($ticket['empresa_nombre'] ?? '—') ?></strong>
-                                                <span class="ticket-products__muted">ID <?= e($ticket['empresa_id'] ?? '—') ?></span>
+                                                <?php if (trim((string) ($ticket['empresa_nombre'] ?? '')) === ''): ?>
+                                                    <span class="ticket-products__muted">ID <?= e($ticket['empresa_id'] ?? '—') ?></span>
+                                                <?php endif; ?>
                                                 <span class="ticket-products__entity-secondary">
                                                     <?= e($ticket['almacen_nombre'] ?? ('Almacén ' . ($ticket['almacen_id'] ?? '—'))) ?>
                                                     <?php if (trim((string) ($ticket['almacen_codigo'] ?? '')) !== ''): ?>
@@ -275,17 +287,19 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                                         <div class="ticket-products__entity">
                                             <span>
                                                 <strong><?= e($ticket['solicitante_nombre'] ?? '—') ?></strong>
-                                                <span class="ticket-products__muted">#<?= e($ticket['solicitante_id'] ?? '') ?></span>
+                                                <?php if (trim((string) ($ticket['solicitante_nombre'] ?? '')) === ''): ?>
+                                                    <span class="ticket-products__muted">ID <?= e($ticket['solicitante_id'] ?? '—') ?></span>
+                                                <?php endif; ?>
                                             </span>
                                         </div>
                                     </td>
                                     <td data-label="Fecha"><?= e($createdDate) ?></td>
-                                    <td data-label="Progreso de partidas">
-                                        <strong class="ticket-products__progress-total"><?= e($ticket['total_partidas'] ?? '0') ?> partidas</strong>
+                                    <td data-label="Progreso de partidas" aria-label="<?= e($progressLabel) ?>" title="<?= e($progressLabel) ?>">
+                                        <strong class="ticket-products__progress-total"><?= e((string) $totalPartidas) ?> <?= e($partidaWord) ?></strong>
                                         <span class="ticket-products__progress-breakdown">
-                                            <?= e($ticket['partidas_en_revision'] ?? '0') ?> pendientes ·
-                                            <?= e($ticket['partidas_aprobadas'] ?? '0') ?> aprobadas ·
-                                            <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rechazadas
+                                            <?= e($ticket['partidas_en_revision'] ?? '0') ?> pend. ·
+                                            <?= e($ticket['partidas_aprobadas'] ?? '0') ?> apr. ·
+                                            <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rech.
                                         </span>
                                     </td>
                                     <td data-label="Detalle">
