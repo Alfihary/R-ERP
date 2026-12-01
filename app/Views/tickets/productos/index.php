@@ -295,12 +295,14 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                                     </td>
                                     <td data-label="Fecha"><?= e($createdDate) ?></td>
                                     <td data-label="Progreso de partidas" aria-label="<?= e($progressLabel) ?>" title="<?= e($progressLabel) ?>">
-                                        <strong class="ticket-products__progress-total"><?= e((string) $totalPartidas) ?> <?= e($partidaWord) ?></strong>
-                                        <span class="ticket-products__progress-breakdown">
-                                            <?= e($ticket['partidas_en_revision'] ?? '0') ?> pend. ·
-                                            <?= e($ticket['partidas_aprobadas'] ?? '0') ?> apr. ·
-                                            <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rech.
-                                        </span>
+                                        <div class="ticket-products__progress">
+                                            <strong class="ticket-products__progress-total"><?= e((string) $totalPartidas) ?> <?= e($partidaWord) ?></strong>
+                                            <span class="ticket-products__progress-breakdown">
+                                                <?= e($ticket['partidas_en_revision'] ?? '0') ?> pend. ·
+                                                <?= e($ticket['partidas_aprobadas'] ?? '0') ?> apr. ·
+                                                <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rech.
+                                            </span>
+                                        </div>
                                     </td>
                                     <td data-label="Detalle">
                                         <?php if ($canView): ?>

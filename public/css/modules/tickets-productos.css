@@ -4232,3 +4232,58 @@
         width: 100%;
     }
 }
+
+/* Visual 3A mobile regression fix: keep data-label values word-readable. */
+@media (max-width: 48rem) {
+    .ticket-products__index .ticket-products__table td {
+        grid-template-columns: minmax(7rem, 35%) minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: start;
+        padding: 0.625rem 0.75rem;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+
+    .ticket-products__index .ticket-products__table td > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .ticket-products__index .ticket-products__table td:first-child strong,
+    .ticket-products__index .ticket-products__table td:nth-child(3) strong,
+    .ticket-products__index .ticket-products__table td:nth-child(4) strong {
+        overflow-wrap: normal;
+        word-break: normal;
+        hyphens: none;
+    }
+
+    .ticket-products__index .ticket-products__table td:nth-child(3) .ticket-products__entity,
+    .ticket-products__index .ticket-products__table td:nth-child(4) .ticket-products__entity,
+    .ticket-products__index .ticket-products__table td:nth-child(3) .ticket-products__entity > span:last-child,
+    .ticket-products__index .ticket-products__table td:nth-child(4) .ticket-products__entity > span:last-child {
+        min-width: 0;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+
+    .ticket-products__index .ticket-products__table td:nth-child(6) {
+        min-width: 0;
+    }
+
+    .ticket-products__index .ticket-products__progress {
+        min-width: 0;
+        display: block;
+    }
+
+    .ticket-products__index .ticket-products__progress-total,
+    .ticket-products__index .ticket-products__progress-breakdown {
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+
+    .ticket-products__index .ticket-products__table td:last-child .button {
+        min-width: 7rem;
+        width: 100%;
+        max-width: 12rem;
+    }
+}
