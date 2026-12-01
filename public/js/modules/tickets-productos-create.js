@@ -69,6 +69,24 @@
             const number = card.querySelector('[data-partida-number]');
             const remove = card.querySelector('[data-remove-partida]');
 
+            card.querySelectorAll('.ticket-products__partida-group').forEach((group) => {
+                const heading = group.querySelector('h4[id]');
+
+                if (!(heading instanceof HTMLHeadingElement)) {
+                    return;
+                }
+
+                const suffix = heading.id.replace(/^partida-\d+-/, '');
+
+                if (suffix === heading.id) {
+                    return;
+                }
+
+                const headingId = `partida-${index}-${suffix}`;
+                heading.id = headingId;
+                group.setAttribute('aria-labelledby', headingId);
+            });
+
             if (title instanceof HTMLElement) {
                 title.textContent = `Partida ${index + 1}`;
             }

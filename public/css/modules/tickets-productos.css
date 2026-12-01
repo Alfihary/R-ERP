@@ -4140,3 +4140,95 @@
         width: 100%;
     }
 }
+
+/* Visual 3B: create form hierarchy and field rhythm. */
+.ticket-products__create .ticket-products__create-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem);
+    gap: 1.25rem;
+}
+
+.ticket-products__create .ticket-products__partida-card {
+    padding: 1.25rem;
+}
+
+.ticket-products__create .ticket-products__partida-group h4 {
+    color: var(--color-primary-strong);
+    font-size: 0.8125rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+}
+
+.ticket-products__create .ticket-products__partida-notes {
+    padding-top: 1rem;
+}
+
+.ticket-products__create .ticket-products__partida-group textarea {
+    min-height: 5.5rem;
+    resize: vertical;
+}
+
+.ticket-products__create .ticket-products__partida-group:first-child textarea {
+    min-height: 6.5rem;
+}
+
+.ticket-products__create .ticket-products__file-field {
+    min-width: 0;
+}
+
+.ticket-products__create .ticket-products__file-field .ticket-products__help {
+    display: block;
+    max-width: 48ch;
+    line-height: 1.45;
+}
+
+.ticket-products__create .ticket-products__create-actions {
+    align-items: flex-end;
+}
+
+.ticket-products__create .ticket-products__create-action-buttons .button {
+    min-width: 8rem;
+}
+
+@media (min-width: 64.01rem) {
+    .ticket-products__create .ticket-products__create-main {
+        min-width: 0;
+    }
+
+    .ticket-products__create .ticket-products__create-context {
+        position: sticky;
+        top: 1rem;
+    }
+}
+
+@media (max-width: 64rem) {
+    .ticket-products__create .ticket-products__create-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ticket-products__create .ticket-products__create-context {
+        order: -1;
+    }
+}
+
+@media (max-width: 48rem) {
+    .ticket-products__create .ticket-products__product-identification-grid,
+    .ticket-products__create .ticket-products__costs-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ticket-products__create .ticket-products__partida-header {
+        gap: 0.75rem;
+    }
+}
+
+@media (max-width: 42rem) {
+    .ticket-products__create .ticket-products__product-identification-grid,
+    .ticket-products__create .ticket-products__sat-grid,
+    .ticket-products__create .ticket-products__costs-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .ticket-products__create .ticket-products__create-action-buttons .button {
+        width: 100%;
+    }
+}

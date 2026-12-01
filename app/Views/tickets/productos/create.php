@@ -59,9 +59,9 @@ $warehouseOptionsJson = json_encode(
 <div class="ticket-products ticket-products__page ticket-products__create">
     <header class="ticket-products__create-header">
         <div>
-            <p class="ticket-products__eyebrow">Solicitudes de alta de productos</p>
-            <h1>Crear ticket de productos</h1>
-            <p class="ticket-products__create-description">Captura la solicitud para revisión de partidas.</p>
+            <p class="ticket-products__eyebrow">Solicitud documental</p>
+            <h1>Nuevo ticket de producto</h1>
+            <p class="ticket-products__create-description">Captura la solicitud para revisión y alta de productos.</p>
         </div>
         <a class="button button--secondary" href="/tickets/productos">Volver al listado</a>
     </header>
@@ -128,7 +128,7 @@ $warehouseOptionsJson = json_encode(
 
                                 <div class="ticket-products__partida-body">
                                     <section class="ticket-products__partida-group" aria-labelledby="partida-<?= e((string) $index) ?>-identificacion">
-                                        <h4 id="partida-<?= e((string) $index) ?>-identificacion">Identificación del producto</h4>
+                                        <h4 id="partida-<?= e((string) $index) ?>-identificacion">Identificación</h4>
                                         <div class="ticket-products__product-identification-grid">
                                             <label class="field ticket-products__field-full" for="partida_<?= e((string) $index) ?>_descripcion">
                                                 <span>Descripción</span>
@@ -232,6 +232,10 @@ $warehouseOptionsJson = json_encode(
                                             <span>Lleva serie</span>
                                         </label>
 
+                                    </section>
+
+                                    <section class="ticket-products__partida-group ticket-products__partida-notes" aria-labelledby="partida-<?= e((string) $index) ?>-observaciones">
+                                        <h4 id="partida-<?= e((string) $index) ?>-observaciones">Observaciones de partida</h4>
                                         <label class="field ticket-products__field-full" for="partida_<?= e((string) $index) ?>_observaciones">
                                             <span>Observaciones</span>
                                             <textarea id="partida_<?= e((string) $index) ?>_observaciones" name="partidas[<?= e((string) $index) ?>][observaciones]" data-partida-field="observaciones"><?= e($partValue($partida, 'observaciones')) ?></textarea>
@@ -240,8 +244,8 @@ $warehouseOptionsJson = json_encode(
                                 </div>
 
                                 <div class="ticket-products__pending-feature" data-partida-attachments-note>
-                                    <strong>Adjuntos por partida durante creación</strong>
-                                    <span>Pendiente de fase específica: por ahora adjunta soporte general inicial o agrega adjuntos por partida desde el detalle después de crear el ticket.</span>
+                                    <strong>Adjuntos por partida</strong>
+                                    <span>Se gestionan desde el detalle del ticket después de crearlo.</span>
                                 </div>
                             </article>
                         <?php endforeach; ?>
@@ -266,7 +270,7 @@ $warehouseOptionsJson = json_encode(
                 <aside class="ticket-products__create-context">
                     <section class="ticket-products__context-card">
                         <header class="ticket-products__context-card-header">
-                            <h2>Datos del ticket</h2>
+                            <h2>Contexto de solicitud</h2>
                             <p>Contexto organizacional de la solicitud.</p>
                         </header>
 
@@ -293,6 +297,16 @@ $warehouseOptionsJson = json_encode(
                                 <small class="ticket-products__dependency-hint" data-warehouse-message>Selecciona una empresa primero.</small>
                             </label>
 
+                        </div>
+                    </section>
+
+                    <section class="ticket-products__context-card ticket-products__notes-card">
+                        <header class="ticket-products__context-card-header">
+                            <h2>Observaciones generales</h2>
+                            <p>Información adicional para quienes revisen la solicitud.</p>
+                        </header>
+
+                        <div class="ticket-products__context-card-body">
                             <label class="field" for="observaciones_generales">
                                 <span>Observaciones generales</span>
                                 <textarea id="observaciones_generales" name="observaciones_generales"><?= e($value('observaciones_generales')) ?></textarea>
@@ -302,8 +316,8 @@ $warehouseOptionsJson = json_encode(
 
                     <section class="ticket-products__context-card">
                         <header class="ticket-products__context-card-header">
-                            <h2>Adjuntos de soporte</h2>
-                            <p>Puedes anexar fichas, imágenes o documentos de apoyo desde la solicitud.</p>
+                            <h2>Adjuntos generales de soporte</h2>
+                            <p>Adjunta fichas, imágenes o documentos de apoyo.</p>
                         </header>
 
                         <div class="ticket-products__context-card-body">
@@ -316,9 +330,8 @@ $warehouseOptionsJson = json_encode(
                                     accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                                     multiple
                                 >
-                                <small class="ticket-products__help">PDF, JPG, JPEG, PNG o WEBP. Máximo 5 MB por archivo. Se almacenan en storage privado.</small>
+                                <small class="ticket-products__help">Formatos: PDF, JPG, JPEG, PNG o WEBP. Máximo 5 MB por archivo. Se almacenan de forma privada y estarán disponibles en el detalle del ticket después de crearlo.</small>
                             </label>
-                            <p class="ticket-products__context-note">La descarga se habilitará en una fase posterior.</p>
                         </div>
                     </section>
                 </aside>
