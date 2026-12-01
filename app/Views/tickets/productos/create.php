@@ -208,7 +208,7 @@ $warehouseOptionsJson = json_encode(
                                             </label>
 
                                             <label class="field" for="partida_<?= e((string) $index) ?>_costo">
-                                                <span>Costo sugerido</span>
+                                                <span>Costo</span>
                                                 <input id="partida_<?= e((string) $index) ?>_costo" name="partidas[<?= e((string) $index) ?>][costo_sugerido]" data-partida-field="costo_sugerido" inputmode="decimal" value="<?= e($partValue($partida, 'costo_sugerido')) ?>">
                                             </label>
 
