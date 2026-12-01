@@ -3935,3 +3935,88 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Visual 3A: compact administrative inbox treatment for the listing only. */
+.ticket-products__index .ticket-products__status-summary {
+    align-items: center;
+    gap: 8px;
+}
+
+.ticket-products__index .ticket-products__summary-chip {
+    white-space: nowrap;
+}
+
+.ticket-products__index .ticket-products__summary-chip--total {
+    border-color: var(--color-line);
+    color: var(--color-text);
+}
+
+.ticket-products__index .ticket-products__summary-chip--en_revision {
+    border-color: var(--color-warning);
+    color: var(--color-warning);
+}
+
+.ticket-products__index .ticket-products__summary-chip--resuelto_parcial {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.ticket-products__index .ticket-products__summary-chip--aprobado {
+    border-color: var(--color-success);
+    color: var(--color-success);
+}
+
+.ticket-products__index .ticket-products__summary-chip--rechazado,
+.ticket-products__index .ticket-products__summary-chip--cancelado {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+}
+
+.ticket-products__index .ticket-products__summary-scope {
+    flex-basis: 100%;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.ticket-products__index .ticket-products__entity-secondary,
+.ticket-products__index .ticket-products__progress-breakdown {
+    display: block;
+    color: var(--color-muted);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.ticket-products__index .ticket-products__progress-total {
+    display: block;
+    white-space: nowrap;
+}
+
+.ticket-products__index .ticket-products__empty .button {
+    margin-top: 8px;
+}
+
+.ticket-products__index .ticket-products__table th:nth-child(6),
+.ticket-products__index .ticket-products__table td:nth-child(6) {
+    min-width: 14rem;
+}
+
+.ticket-products__index .ticket-products__table th:nth-child(7),
+.ticket-products__index .ticket-products__table td:nth-child(7) {
+    min-width: 8rem;
+}
+
+@media (max-width: 48rem) {
+    .ticket-products__index .ticket-products__status-summary {
+        align-items: flex-start;
+    }
+
+    .ticket-products__index .ticket-products__summary-scope {
+        flex-basis: 100%;
+    }
+
+    .ticket-products__index .ticket-products__progress-total,
+    .ticket-products__index .ticket-products__progress-breakdown {
+        white-space: normal;
+    }
+}

@@ -35,14 +35,17 @@ $totalPages = (int) ($pagination['totalPages'] ?? 1);
 $states = [
     '' => 'Todos',
     'EN_REVISION' => 'En revisión',
-    'RESUELTO_PARCIAL' => 'Resuelto parcial',
+    'RESUELTO_PARCIAL' => 'Resuelto parcialmente',
     'APROBADO' => 'Aprobado',
     'RECHAZADO' => 'Rechazado',
     'CANCELADO' => 'Cancelado',
 ];
 $statusSummaryCounts = [
     'EN_REVISION' => 0,
+    'RESUELTO_PARCIAL' => 0,
     'APROBADO' => 0,
+    'RECHAZADO' => 0,
+    'CANCELADO' => 0,
 ];
 
 foreach ($tickets as $ticket) {
@@ -54,6 +57,16 @@ foreach ($tickets as $ticket) {
 
     if (array_key_exists($status, $statusSummaryCounts)) {
         $statusSummaryCounts[$status]++;
+    }
+}
+$statusLabel = static function (string $status) use ($states): string {
+    return $states[$status] ?? ($status !== '' ? ucwords(strtolower(str_replace('_', ' ', $status))) : 'Sin estado');
+};
+$hasActiveFilters = false;
+foreach (['folio', 'estado', 'empresa_id', 'almacen_id', 'fecha_desde', 'fecha_hasta'] as $filterKey) {
+    if (($filters[$filterKey] ?? '') !== null && trim((string) ($filters[$filterKey] ?? '')) !== '') {
+        $hasActiveFilters = true;
+        break;
     }
 }
 $entityMark = static function (mixed $value): string {
@@ -88,14 +101,11 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
         <header class="page-heading ticket-products__hero ticket-products__index-hero">
             <div class="ticket-products__index-header-content">
                 <div class="ticket-products__index-eyebrow">
-                    <p class="page-heading__path">Solicitudes de alta de productos</p>
+                    <p class="page-heading__path">Bandeja de trabajo</p>
                     <span class="ticket-products__header-chip">Flujo documental</span>
                 </div>
-                <h1>Tickets de productos</h1>
-                <p>
-                    Flujo documental para revisar partidas solicitadas sin crear productos,
-                    precios, inventario, compras ni proveedores reales.
-                </p>
+                <h1>Tickets de producto</h1>
+                <p>Solicitudes de alta, revisión y resolución de productos.</p>
             </div>
             <div class="ticket-products__index-header-action">
                 <?php if ($canCreate): ?>
@@ -112,14 +122,14 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                     <p class="section-kicker">Consulta</p>
                     <h2 id="tickets-productos-filtros">Filtros de búsqueda</h2>
                 </div>
-                <div class="ticket-products__filter-summary" aria-label="Resumen de estados visibles">
-                    <span class="ticket-products__summary-chip">Todos (<?= e((string) $total) ?>)</span>
-                    <span class="ticket-products__summary-chip ticket-products__summary-chip--warning">
-                        En revisión (<?= e((string) $statusSummaryCounts['EN_REVISION']) ?>)
-                    </span>
-                    <span class="ticket-products__summary-chip ticket-products__summary-chip--success">
-                        Aprobados (<?= e((string) $statusSummaryCounts['APROBADO']) ?>)
-                    </span>
+                <div class="ticket-products__filter-summary ticket-products__status-summary" aria-label="Resumen de estados de la página actual">
+                    <span class="ticket-products__summary-chip ticket-products__summary-chip--total">Total <?= e((string) $total) ?></span>
+                    <?php foreach (['EN_REVISION', 'RESUELTO_PARCIAL', 'APROBADO', 'RECHAZADO', 'CANCELADO'] as $summaryStatus): ?>
+                        <span class="ticket-products__summary-chip ticket-products__summary-chip--<?= e(strtolower($summaryStatus)) ?>">
+                            <?= e($statusLabel($summaryStatus)) ?> <?= e((string) $statusSummaryCounts[$summaryStatus]) ?>
+                        </span>
+                    <?php endforeach; ?>
+                    <small class="ticket-products__summary-scope">Total corresponde a los resultados filtrados; los estados corresponden a la página actual.</small>
                 </div>
             </div>
 
@@ -141,14 +151,14 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                 </label>
 
                 <label class="field" for="ticket-producto-empresa">
-                    <span>Empresa ID</span>
-                    <small class="ticket-products__help">Identificador de empresa asignada.</small>
+                    <span>Empresa</span>
+                    <small class="ticket-products__help">ID de la empresa asignada.</small>
                     <input id="ticket-producto-empresa" name="empresa_id" inputmode="numeric" value="<?= e($filters['empresa_id'] ?? '') ?>">
                 </label>
 
                 <label class="field" for="ticket-producto-almacen">
-                    <span>Almacén ID</span>
-                    <small class="ticket-products__help">Identificador de almacén asignado.</small>
+                    <span>Almacén</span>
+                    <small class="ticket-products__help">ID del almacén asignado.</small>
                     <input id="ticket-producto-almacen" name="almacen_id" inputmode="numeric" value="<?= e($filters['almacen_id'] ?? '') ?>">
                 </label>
 
@@ -174,7 +184,7 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                 </label>
 
                 <div class="ticket-products__filter-actions">
-                    <button class="button" type="submit">Filtrar</button>
+                    <button class="button" type="submit">Aplicar</button>
                     <a class="button button--secondary" href="/tickets/productos">Limpiar filtros</a>
                 </div>
             </form>
@@ -194,8 +204,17 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
 
             <?php if ($tickets === []): ?>
                 <div class="empty-state ticket-products__empty">
-                    <strong>No hay tickets de productos para mostrar.</strong>
-                    <p>Ajusta los filtros o registra una solicitud documental para verla en esta bandeja.</p>
+                    <?php if ($hasActiveFilters): ?>
+                        <strong>No hay resultados con estos filtros.</strong>
+                        <p>Prueba con otros criterios o limpia los filtros para consultar toda la bandeja.</p>
+                        <a class="button button--secondary" href="/tickets/productos">Limpiar filtros</a>
+                    <?php else: ?>
+                        <strong>No existen tickets todavía.</strong>
+                        <p>Registra una solicitud documental para verla en esta bandeja.</p>
+                        <?php if ($canCreate): ?>
+                            <a class="button" href="/tickets/productos/crear">Nuevo ticket</a>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="table-scroll ticket-products__table-wrap">
@@ -208,13 +227,10 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                             <tr>
                                 <th scope="col">Folio</th>
                                 <th scope="col">Estado</th>
-                                <th scope="col">Empresa</th>
+                                <th scope="col">Empresa / almacén</th>
                                 <th scope="col">Solicitante</th>
                                 <th scope="col">Fecha</th>
-                                <th scope="col">Total</th>
-                                <th scope="col">En revisión</th>
-                                <th scope="col">Aprobadas</th>
-                                <th scope="col">Rechazadas</th>
+                                <th scope="col">Progreso de partidas</th>
                                 <th scope="col">Detalle</th>
                             </tr>
                         </thead>
@@ -239,13 +255,19 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                                 ?>
                                 <tr>
                                     <td data-label="Folio"><strong><?= e($ticket['folio'] ?? '') ?></strong></td>
-                                    <td data-label="Estado"><span class="badge ticket-products__badge ticket-products__badge--<?= e(strtolower($estado)) ?>"><?= e($estado) ?></span></td>
-                                    <td data-label="Empresa">
+                                    <td data-label="Estado"><span class="badge ticket-products__badge ticket-products__badge--<?= e(strtolower($estado)) ?>"><?= e($statusLabel($estado)) ?></span></td>
+                                    <td data-label="Empresa / almacén">
                                         <div class="ticket-products__entity">
                                             <span class="ticket-products__entity-mark" aria-hidden="true"><?= e($entityMark($ticket['empresa_nombre'] ?? '')) ?></span>
                                             <span>
                                                 <strong><?= e($ticket['empresa_nombre'] ?? '—') ?></strong>
-                                                <span class="ticket-products__muted">#<?= e($ticket['empresa_id'] ?? '') ?></span>
+                                                <span class="ticket-products__muted">ID <?= e($ticket['empresa_id'] ?? '—') ?></span>
+                                                <span class="ticket-products__entity-secondary">
+                                                    <?= e($ticket['almacen_nombre'] ?? ('Almacén ' . ($ticket['almacen_id'] ?? '—'))) ?>
+                                                    <?php if (trim((string) ($ticket['almacen_codigo'] ?? '')) !== ''): ?>
+                                                        · <?= e($ticket['almacen_codigo']) ?>
+                                                    <?php endif; ?>
+                                                </span>
                                             </span>
                                         </div>
                                     </td>
@@ -258,10 +280,14 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                                         </div>
                                     </td>
                                     <td data-label="Fecha"><?= e($createdDate) ?></td>
-                                    <td data-label="Total"><?= e($ticket['total_partidas'] ?? '0') ?></td>
-                                    <td data-label="En revisión"><?= e($ticket['partidas_en_revision'] ?? '0') ?></td>
-                                    <td data-label="Aprobadas"><?= e($ticket['partidas_aprobadas'] ?? '0') ?></td>
-                                    <td data-label="Rechazadas"><?= e($ticket['partidas_rechazadas'] ?? '0') ?></td>
+                                    <td data-label="Progreso de partidas">
+                                        <strong class="ticket-products__progress-total"><?= e($ticket['total_partidas'] ?? '0') ?> partidas</strong>
+                                        <span class="ticket-products__progress-breakdown">
+                                            <?= e($ticket['partidas_en_revision'] ?? '0') ?> pendientes ·
+                                            <?= e($ticket['partidas_aprobadas'] ?? '0') ?> aprobadas ·
+                                            <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rechazadas
+                                        </span>
+                                    </td>
                                     <td data-label="Detalle">
                                         <?php if ($canView): ?>
                                             <a class="button button--sm button--secondary ticket-products__detail-link" href="/tickets/productos/<?= e((string) ($ticket['id'] ?? '')) ?>">
