@@ -191,13 +191,13 @@ foreach ($tickets as $ticket) {
 
                 <label class="field" for="ticket-producto-empresa">
                     <span>Empresa</span>
-                    <small class="ticket-products__help">ID de la empresa asignada.</small>
+                    <small class="ticket-products__help">Empresa asignada al ticket.</small>
                     <input id="ticket-producto-empresa" name="empresa_id" inputmode="numeric" value="<?= e($filters['empresa_id'] ?? '') ?>">
                 </label>
 
                 <label class="field" for="ticket-producto-almacen">
                     <span>Almacén</span>
-                    <small class="ticket-products__help">ID del almacén asignado.</small>
+                    <small class="ticket-products__help">Almacén asignado al ticket.</small>
                     <input id="ticket-producto-almacen" name="almacen_id" inputmode="numeric" value="<?= e($filters['almacen_id'] ?? '') ?>">
                 </label>
 
