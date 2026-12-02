@@ -96,6 +96,45 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
 
     return '/tickets/productos?' . http_build_query($query);
 };
+$ticketRows = [];
+foreach ($tickets as $ticket) {
+    if (!is_array($ticket)) {
+        continue;
+    }
+
+    $estado = (string) ($ticket['estado'] ?? '');
+    $createdAt = trim((string) ($ticket['created_at'] ?? ''));
+    $createdDate = '—';
+    $createdDatePart = substr($createdAt, 0, 10);
+    $totalPartidas = (int) ($ticket['total_partidas'] ?? 0);
+    $partidaWord = $totalPartidas === 1 ? 'partida' : 'partidas';
+    $progressLabel = sprintf(
+        '%d %s: %d pendientes, %d aprobadas, %d rechazadas',
+        $totalPartidas,
+        $partidaWord,
+        (int) ($ticket['partidas_en_revision'] ?? 0),
+        (int) ($ticket['partidas_aprobadas'] ?? 0),
+        (int) ($ticket['partidas_rechazadas'] ?? 0)
+    );
+
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $createdDatePart) === 1) {
+        [$year, $month, $day] = array_map('intval', explode('-', $createdDatePart));
+
+        if (checkdate($month, $day, $year)) {
+            $createdDate = sprintf('%02d/%02d/%04d', $day, $month, $year);
+        }
+    }
+
+    $ticketRows[] = [
+        'ticket' => $ticket,
+        'status' => $estado,
+        'status_label' => $statusLabel($estado),
+        'created_date' => $createdDate,
+        'total_partidas' => $totalPartidas,
+        'partida_word' => $partidaWord,
+        'progress_label' => $progressLabel,
+    ];
+}
 ?>
 <div class="ticket-products ticket-products__page ticket-products__index">
         <header class="page-heading ticket-products__hero ticket-products__index-hero">
@@ -217,7 +256,7 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                     <?php endif; ?>
                 </div>
             <?php else: ?>
-                <div class="table-scroll ticket-products__table-wrap">
+                <div class="table-scroll ticket-products__table-wrap ticket-products__desktop-table">
                     <p class="ticket-products__table-hint" id="tickets-productos-table-hint" role="note">
                         Desliza horizontalmente para consultar todas las columnas.
                     </p>
@@ -235,37 +274,18 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach ($tickets as $ticket): ?>
-                                <?php if (!is_array($ticket)) {
-                                    continue;
-                                } ?>
-                                <?php $estado = (string) ($ticket['estado'] ?? ''); ?>
+                            <?php foreach ($ticketRows as $row): ?>
                                 <?php
-                                $createdAt = trim((string) ($ticket['created_at'] ?? ''));
-                                $createdDate = '—';
-                                $createdDatePart = substr($createdAt, 0, 10);
-                                $totalPartidas = (int) ($ticket['total_partidas'] ?? 0);
-                                $partidaWord = $totalPartidas === 1 ? 'partida' : 'partidas';
-                                $progressLabel = sprintf(
-                                    '%d %s: %d pendientes, %d aprobadas, %d rechazadas',
-                                    $totalPartidas,
-                                    $partidaWord,
-                                    (int) ($ticket['partidas_en_revision'] ?? 0),
-                                    (int) ($ticket['partidas_aprobadas'] ?? 0),
-                                    (int) ($ticket['partidas_rechazadas'] ?? 0)
-                                );
-
-                                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $createdDatePart) === 1) {
-                                    [$year, $month, $day] = array_map('intval', explode('-', $createdDatePart));
-
-                                    if (checkdate($month, $day, $year)) {
-                                        $createdDate = sprintf('%02d/%02d/%04d', $day, $month, $year);
-                                    }
-                                }
+                                $ticket = $row['ticket'];
+                                $estado = $row['status'];
+                                $createdDate = $row['created_date'];
+                                $totalPartidas = $row['total_partidas'];
+                                $partidaWord = $row['partida_word'];
+                                $progressLabel = $row['progress_label'];
                                 ?>
                                 <tr>
                                     <td data-label="Folio"><strong><?= e($ticket['folio'] ?? '') ?></strong></td>
-                                    <td data-label="Estado"><span class="badge ticket-products__badge ticket-products__badge--<?= e(strtolower($estado)) ?>"><?= e($statusLabel($estado)) ?></span></td>
+                                    <td data-label="Estado"><span class="badge ticket-products__badge ticket-products__badge--<?= e(strtolower($estado)) ?>"><?= e($row['status_label']) ?></span></td>
                                     <td data-label="Empresa / almacén">
                                         <div class="ticket-products__entity">
                                             <span class="ticket-products__entity-mark" aria-hidden="true"><?= e($entityMark($ticket['empresa_nombre'] ?? '')) ?></span>
@@ -314,6 +334,59 @@ $pageUrl = static function (int $targetPage) use ($filters, $perPage): string {
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+
+                <div class="ticket-products__mobile-list" aria-label="Tickets de producto">
+                    <?php foreach ($ticketRows as $row): ?>
+                        <?php
+                        $ticket = $row['ticket'];
+                        $companyName = trim((string) ($ticket['empresa_nombre'] ?? ''));
+                        $warehouseName = trim((string) ($ticket['almacen_nombre'] ?? ''));
+                        $warehouseCode = trim((string) ($ticket['almacen_codigo'] ?? ''));
+                        $requesterName = trim((string) ($ticket['solicitante_nombre'] ?? ''));
+                        ?>
+                        <article class="ticket-products__mobile-card">
+                            <header class="ticket-products__mobile-card-header">
+                                <a class="ticket-products__mobile-folio" href="/tickets/productos/<?= e((string) ($ticket['id'] ?? '')) ?>">
+                                    <?= e($ticket['folio'] ?? '') ?>
+                                </a>
+                                <span class="badge ticket-products__badge ticket-products__mobile-status ticket-products__badge--<?= e(strtolower($row['status'])) ?>">
+                                    <?= e($row['status_label']) ?>
+                                </span>
+                            </header>
+
+                            <div class="ticket-products__mobile-organization">
+                                <strong><?= e($companyName !== '' ? $companyName : 'Empresa ' . ($ticket['empresa_id'] ?? '—')) ?></strong>
+                                <span class="ticket-products__mobile-warehouse">
+                                    <?= e($warehouseName !== '' ? $warehouseName : 'Almacén ' . ($ticket['almacen_id'] ?? '—')) ?><?php if ($warehouseCode !== ''): ?> · <?= e($warehouseCode) ?><?php endif; ?>
+                                </span>
+                            </div>
+
+                            <dl class="ticket-products__mobile-meta">
+                                <div>
+                                    <dt>Solicitante</dt>
+                                    <dd><?= e($requesterName !== '' ? $requesterName : 'Usuario ' . ($ticket['solicitante_id'] ?? '—')) ?></dd>
+                                </div>
+                                <div>
+                                    <dt>Fecha</dt>
+                                    <dd><?= e($row['created_date']) ?></dd>
+                                </div>
+                            </dl>
+
+                            <div class="ticket-products__mobile-progress" aria-label="<?= e($row['progress_label']) ?>" title="<?= e($row['progress_label']) ?>">
+                                <strong><?= e((string) $row['total_partidas']) ?> <?= e($row['partida_word']) ?></strong>
+                                <span><?= e($ticket['partidas_en_revision'] ?? '0') ?> pend. · <?= e($ticket['partidas_aprobadas'] ?? '0') ?> apr. · <?= e($ticket['partidas_rechazadas'] ?? '0') ?> rech.</span>
+                            </div>
+
+                            <?php if ($canView): ?>
+                                <a class="button button--sm button--secondary ticket-products__mobile-detail" href="/tickets/productos/<?= e((string) ($ticket['id'] ?? '')) ?>">
+                                    Ver detalle
+                                </a>
+                            <?php else: ?>
+                                <span class="ticket-products__permission-note">Sin permiso de detalle</span>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
                 </div>
 
                 <nav class="ticket-products__pagination" aria-label="Paginación de tickets de productos">
