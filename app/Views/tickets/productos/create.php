@@ -327,10 +327,10 @@ $warehouseOptionsJson = json_encode(
                                     id="ticket_adjuntos"
                                     type="file"
                                     name="adjuntos[]"
-                                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp,.xml,application/pdf,image/jpeg,image/png,image/webp,application/xml,text/xml"
                                     multiple
                                 >
-                                <small class="ticket-products__help">Formatos: PDF, JPG, JPEG, PNG o WEBP. Máximo 5 MB por archivo. Se almacenan de forma privada y estarán disponibles en el detalle del ticket después de crearlo.</small>
+                                <small class="ticket-products__help">Formatos: PDF, JPG, JPEG, PNG, WEBP o XML. Máximo 5 MB por archivo. Se almacenan de forma privada y estarán disponibles en el detalle del ticket después de crearlo.</small>
                             </label>
                         </div>
                     </section>

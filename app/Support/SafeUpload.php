@@ -10,11 +10,12 @@ final class SafeUpload
 {
     private const MAX_BYTES = 5 * 1024 * 1024;
     private const ALLOWED_MIME_BY_EXTENSION = [
-        'pdf' => 'application/pdf',
-        'jpg' => 'image/jpeg',
-        'jpeg' => 'image/jpeg',
-        'png' => 'image/png',
-        'webp' => 'image/webp',
+        'pdf' => ['application/pdf'],
+        'jpg' => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'png' => ['image/png'],
+        'webp' => ['image/webp'],
+        'xml' => ['application/xml', 'text/xml'],
     ];
     private const DANGEROUS_EXTENSIONS = [
         'bat',
@@ -91,7 +92,7 @@ final class SafeUpload
 
         $mime = $this->realMime($tmpPath);
 
-        if ($mime !== self::ALLOWED_MIME_BY_EXTENSION[$extension]) {
+        if (!in_array($mime, self::ALLOWED_MIME_BY_EXTENSION[$extension], true)) {
             throw new ProductRequestTicketValidationException([
                 'adjunto' => 'El contenido del archivo no coincide con su extensión.',
             ]);

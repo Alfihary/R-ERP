@@ -640,6 +640,8 @@ final class ProductRequestTicketService
             'image/jpeg',
             'image/png',
             'image/webp',
+            'application/xml',
+            'text/xml',
         ];
 
         if (
