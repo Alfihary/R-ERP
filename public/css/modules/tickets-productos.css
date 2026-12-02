@@ -4694,3 +4694,122 @@
         gap: 0.55rem;
     }
 }
+
+/* Visual 3C header composition: keep the expediente context together. */
+.ticket-products__detail .ticket-products__detail-header {
+    margin: 0 0 1rem;
+    padding: 0;
+}
+
+.ticket-products__detail .ticket-products__detail-title-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: .75rem 1rem;
+    margin: 0;
+}
+
+.ticket-products__detail .ticket-products__detail-title {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas:
+        "overline overline"
+        "folio status";
+    align-items: center;
+    justify-content: start;
+    gap: .15rem .75rem;
+    min-width: 0;
+}
+
+.ticket-products__detail .ticket-products__detail-title > .ticket-products__overline {
+    grid-area: overline;
+}
+
+.ticket-products__detail .ticket-products__detail-title > h1 {
+    grid-area: folio;
+    min-width: 0;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.ticket-products__detail .ticket-products__detail-title > .ticket-products__hero-state {
+    grid-area: status;
+    align-self: center;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.ticket-products__detail .ticket-products__hero-back {
+    align-self: end;
+    justify-self: end;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.ticket-products__detail .ticket-products__detail-header-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .75rem 1rem;
+    margin: .75rem 0 0;
+    padding-top: .75rem;
+    border-top: 1px solid var(--tp-border);
+}
+
+.ticket-products__detail .ticket-products__detail-header-meta > div {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+
+.ticket-products__detail .ticket-products__detail-header-meta dd {
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.ticket-products__detail .ticket-products__document-banner {
+    margin-top: .75rem;
+}
+
+@media (max-width: 64rem) {
+    .ticket-products__detail .ticket-products__detail-header-meta {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 48rem) {
+    .ticket-products__detail .ticket-products__detail-title-row {
+        grid-template-columns: 1fr;
+        align-items: start;
+        gap: .65rem;
+    }
+
+    .ticket-products__detail .ticket-products__detail-title {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "overline"
+            "folio"
+            "status";
+        gap: .2rem;
+    }
+
+    .ticket-products__detail .ticket-products__detail-title > h1 {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .ticket-products__detail .ticket-products__detail-title > .ticket-products__hero-state,
+    .ticket-products__detail .ticket-products__hero-back {
+        justify-self: start;
+    }
+
+    .ticket-products__detail .ticket-products__detail-header-meta {
+        grid-template-columns: 1fr;
+        gap: .55rem;
+        margin-top: .75rem;
+        padding-top: .65rem;
+    }
+
+    .ticket-products__detail .ticket-products__document-banner {
+        margin-top: .75rem;
+    }
+}
