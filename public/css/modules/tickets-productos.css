@@ -4312,52 +4312,49 @@
 /* Visual 3A mobile card redesign: use a vertical administrative card instead
    of compressing every cell into a label/value grid. */
 @media (max-width: 48rem) {
+    .ticket-products__index,
+    .ticket-products__index .ticket-products__page,
     .ticket-products__index .ticket-products__table-wrap {
+        min-width: 0;
+        max-width: 100%;
         overflow-x: visible;
     }
 
     .ticket-products__index .ticket-products__table {
+        display: block;
         width: 100%;
+        max-width: 100%;
         table-layout: auto;
+        border-spacing: 0 0.5rem;
+    }
+
+    .ticket-products__index .ticket-products__table tbody {
+        display: block;
+        width: 100%;
+        max-width: 100%;
     }
 
     .ticket-products__index .ticket-products__table tr {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) max-content;
+        display: block;
         width: 100%;
         overflow: hidden;
+        box-sizing: border-box;
     }
 
     .ticket-products__index .ticket-products__table td {
         display: block;
-        grid-column: 1 / -1;
-        width: auto;
+        width: 100%;
         min-width: 0;
-        padding: 0.625rem 0.875rem;
+        box-sizing: border-box;
+        padding: 0.5rem 0.875rem;
         border-bottom: 1px solid var(--tp-border);
         overflow-wrap: normal;
         word-break: normal;
         text-align: left;
     }
 
-    .ticket-products__index .ticket-products__table td:first-child,
-    .ticket-products__index .ticket-products__table td:nth-child(2) {
-        grid-row: 1;
-        align-self: center;
-        border-bottom: 0;
-        padding-top: 0.75rem;
-        padding-bottom: 0.625rem;
-    }
-
     .ticket-products__index .ticket-products__table td:first-child {
-        grid-column: 1;
-        padding-right: 0.375rem;
-    }
-
-    .ticket-products__index .ticket-products__table td:nth-child(2) {
-        grid-column: 2;
-        justify-self: end;
-        padding-left: 0.375rem;
+        padding-top: 0.75rem;
     }
 
     .ticket-products__index .ticket-products__table td::before {
@@ -4369,11 +4366,6 @@
         letter-spacing: 0.04em;
     }
 
-    .ticket-products__index .ticket-products__table td:first-child::before,
-    .ticket-products__index .ticket-products__table td:nth-child(2)::before {
-        display: none;
-    }
-
     .ticket-products__index .ticket-products__table td:first-child strong {
         display: block;
         overflow-wrap: normal;
@@ -4382,17 +4374,9 @@
     }
 
     .ticket-products__index .ticket-products__table td:nth-child(2) .badge {
-        display: inline-block;
+        display: inline-flex;
         max-width: 100%;
         white-space: nowrap;
-    }
-
-    .ticket-products__index .ticket-products__table td:nth-child(3),
-    .ticket-products__index .ticket-products__table td:nth-child(4),
-    .ticket-products__index .ticket-products__table td:nth-child(5),
-    .ticket-products__index .ticket-products__table td:nth-child(6),
-    .ticket-products__index .ticket-products__table td:nth-child(7) {
-        grid-column: 1 / -1;
     }
 
     .ticket-products__index .ticket-products__entity {
@@ -4406,6 +4390,7 @@
 
     .ticket-products__index .ticket-products__entity > span:last-child {
         display: block;
+        width: 100%;
         min-width: 0;
     }
 
@@ -4417,12 +4402,16 @@
 
     .ticket-products__index .ticket-products__entity-secondary {
         display: block;
+        width: 100%;
         max-width: 100%;
+        overflow: visible;
+        white-space: normal;
         overflow-wrap: normal;
         word-break: normal;
     }
 
-    .ticket-products__index .ticket-products__entity-code {
+    .ticket-products__index .ticket-products__entity-secondary .ticket-products__entity-code {
+        display: inline;
         white-space: nowrap;
     }
 
@@ -4436,6 +4425,14 @@
         line-height: 1.45;
     }
 
+    .ticket-products__index .ticket-products__progress-line {
+        display: block;
+        max-width: 100%;
+        overflow-wrap: normal;
+        word-break: normal;
+        white-space: normal;
+    }
+
     .ticket-products__index .ticket-products__progress-total,
     .ticket-products__index .ticket-products__progress-separator,
     .ticket-products__index .ticket-products__progress-breakdown {
@@ -4443,13 +4440,27 @@
         white-space: normal;
     }
 
-    .ticket-products__index .ticket-products__progress-total {
-        white-space: nowrap;
-    }
-
     .ticket-products__index .ticket-products__progress-token {
         display: inline-block;
         white-space: nowrap;
+    }
+
+    .ticket-products__index .ticket-products__progress .ticket-products__progress-line {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        white-space: normal;
+    }
+
+    .ticket-products__index .ticket-products__progress .ticket-products__progress-total {
+        display: inline-block;
+        white-space: nowrap;
+    }
+
+    .ticket-products__index .ticket-products__progress .ticket-products__progress-separator,
+    .ticket-products__index .ticket-products__progress .ticket-products__progress-breakdown {
+        display: inline;
+        white-space: normal;
     }
 
     .ticket-products__index .ticket-products__table td:last-child {
