@@ -12,7 +12,10 @@ use Throwable;
 
 final class SmtpQaFixtureIntentRepository
 {
-    public function __construct(private readonly ConnectionProvider|WriteConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider|WriteConnectionProvider $connection,
+        private readonly ?ConnectionProvider $readConnection = null
+    )
     {
     }
 
@@ -24,7 +27,7 @@ final class SmtpQaFixtureIntentRepository
     /** @return array{user_id:int,company_id:int,warehouse_id:int} */
     public function activeScope(): array
     {
-        $row = $this->pdo()->query(
+        $row = ($this->readConnection?->pdo() ?? $this->pdo())->query(
             "SELECT u.id AS user_id, a.empresa_id AS company_id, a.id AS warehouse_id
                FROM usuario_almacenes ua
                INNER JOIN usuarios u ON u.id = ua.usuario_id AND u.activo = 1

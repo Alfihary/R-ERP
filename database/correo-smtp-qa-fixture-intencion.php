@@ -82,7 +82,7 @@ try {
         (string) ($options['confirm-no-send'] ?? '')
     );
 
-    $qaRepository = new SmtpQaFixtureIntentRepository($writeConnection);
+    $qaRepository = new SmtpQaFixtureIntentRepository($writeConnection, $readConnection);
     $notificationService = new ProductTicketEmailNotificationService(
         new MailConfigurationService(new MailConfigurationRepository($writeConnection)),
         new ProductTicketEmailOutboxService(
