@@ -77,7 +77,7 @@ try {
         trim((string) ($options['database'] ?? '')),
         trim((string) ($options['confirm-database'] ?? '')),
         (string) ($databaseConfig['name'] ?? ''),
-        $activeDatabase,
+        (string) ($readIdentity['database_name'] ?? ''),
         trim((string) ($options['confirm-event'] ?? '')),
         (string) ($options['confirm-no-send'] ?? '')
     );
