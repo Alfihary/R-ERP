@@ -604,7 +604,7 @@ final class ProductRequestTicketService
         if (
             $relativePath === ''
             || str_contains($relativePath, "\0")
-            || preg_match('/^[a-zA-Z]:[\\\/]/', $relativePath) === 1
+            || preg_match('~^[a-zA-Z]:[\\\\/]~', $relativePath) === 1
             || str_starts_with($relativePath, '/')
             || preg_match('~(^|[\\/])\.\.([\\/]|$)~', $relativePath) === 1
             || !str_starts_with(str_replace('\\', '/', $relativePath), 'private/tickets_productos/')
@@ -666,18 +666,19 @@ final class ProductRequestTicketService
             ]);
         }
 
-        $filename = preg_replace('/[\x00-\x1F\x7F"\\\/]+/u', '_', (string) ($attachment['nombre_original'] ?? 'adjunto'));
-        $filename = is_string($filename) ? trim($filename, " .") : '';
-
-        if ($filename === '') {
-            $filename = 'adjunto';
-        }
-
         return [
             'body' => $body,
             'mime' => $mime,
-            'filename' => $filename,
+            'filename' => self::safeDownloadFilename((string) ($attachment['nombre_original'] ?? 'adjunto')),
         ];
+    }
+
+    private static function safeDownloadFilename(string $filename): string
+    {
+        $safeName = preg_replace('~[\x00-\x1F\x7F"\\\\/]+~u', '_', trim($filename));
+        $safeName = is_string($safeName) ? trim($safeName, " .") : '';
+
+        return $safeName === '' ? 'adjunto' : $safeName;
     }
 
     /**
