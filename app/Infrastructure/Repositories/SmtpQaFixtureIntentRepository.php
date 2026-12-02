@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\ReadConnectionProvider;
 use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 use RuntimeException;
@@ -14,7 +15,7 @@ final class SmtpQaFixtureIntentRepository
 {
     public function __construct(
         private readonly ConnectionProvider|WriteConnectionProvider $connection,
-        private readonly ?ConnectionProvider $readConnection = null
+        private readonly ?ReadConnectionProvider $readConnection = null
     )
     {
     }
