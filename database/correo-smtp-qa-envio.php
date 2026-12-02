@@ -112,6 +112,7 @@ try {
 
     $options = parseOptions(array_slice($argv, 2), [
         'outbox',
+        'outbox-id',
         'database',
         'confirm-database',
         'confirm-outbox',
@@ -120,7 +121,6 @@ try {
         'confirm-single-attempt',
     ]);
     $required = [
-        'outbox',
         'database',
         'confirm-database',
         'confirm-outbox',
@@ -136,10 +136,19 @@ try {
         }
     }
     if (
-        $options['outbox'] !== '1610'
-        || $options['database'] !== 'r_erp_db_core_0_test'
+        (array_key_exists('outbox', $options) && array_key_exists('outbox-id', $options))
+        || (!array_key_exists('outbox', $options) && !array_key_exists('outbox-id', $options))
+    ) {
+        throw new SmtpQaSendRefused('Exactly one explicit outbox ID is required.');
+    }
+    $expectedOutboxId = (int) ($options['outbox-id'] ?? $options['outbox']);
+    if ($expectedOutboxId < 1 || (string) $expectedOutboxId !== (string) ($options['outbox-id'] ?? $options['outbox'])) {
+        throw new SmtpQaSendRefused('SMTP QA outbox ID is invalid.');
+    }
+    if (
+        $options['database'] !== 'r_erp_db_core_0_test'
         || $options['confirm-database'] !== 'r_erp_db_core_0_test'
-        || $options['confirm-outbox'] !== '1610'
+        || $options['confirm-outbox'] !== (string) $expectedOutboxId
         || $options['confirm-recipient-source'] !== 'MAIL_TEST_RECIPIENT'
         || ($command === 'send-one' && $options['confirm-real-smtp-send'] !== 'YES')
         || ($command === 'send-one' && $options['confirm-single-attempt'] !== 'YES')
@@ -192,9 +201,11 @@ try {
     $outbox = new ProductTicketEmailOutboxRepository($writeConnection);
     $qa = new SmtpQaFixtureIntentRepository($writeConnection);
     $configuration = new MailConfigurationRepository($writeConnection);
-    $row = $outbox->findOutboxById(1610);
-    $artifact = $qa->phaseArtifact('CORREO-SMTP-QA-FIXTURE-INTENCION-1');
-    $relations = $qa->relationCounts(197);
+    $row = $outbox->findOutboxById($expectedOutboxId);
+    $ticket = is_array($row) ? $outbox->findTicketContext((int) ($row['ticket_id'] ?? 0)) : null;
+    $ticketId = (int) ($row['ticket_id'] ?? 0);
+    $artifact = $ticket;
+    $relations = $ticketId > 0 ? $qa->relationCounts($ticketId) : [];
     $eligibleRows = $writePdo->query(
         "SELECT id FROM tickets_productos_correos
          WHERE status = 'PENDIENTE'
@@ -202,31 +213,30 @@ try {
          ORDER BY id"
     )->fetchAll(PDO::FETCH_COLUMN);
     $beforeOutboxCount = (int) $writePdo->query('SELECT COUNT(*) FROM tickets_productos_correos')->fetchColumn();
-    $dedupeCount = (int) $writePdo->query(
-        "SELECT COUNT(*) FROM tickets_productos_correos
-         WHERE dedupe_key = 'ticket:197:partida:null:evento:TICKET_CREADO'"
-    )->fetchColumn();
+    $dedupeStatement = $writePdo->prepare(
+        'SELECT COUNT(*) FROM tickets_productos_correos WHERE dedupe_key = :dedupe_key'
+    );
+    $expectedDedupe = 'ticket:' . $ticketId . ':partida:null:evento:TICKET_CREADO';
+    $dedupeStatement->execute(['dedupe_key' => $expectedDedupe]);
+    $dedupeCount = (int) $dedupeStatement->fetchColumn();
     $envelope = is_array($row) ? persistedEnvelope($row) : ['to' => [], 'cc' => [], 'bcc' => []];
-    $expectedHtmlHash = '317b201ea58cb5e6c6d56bb76f61183e477c518e88eff9a2aff8385e70852931';
-    $expectedTextHash = 'ab11ef46190c12bd9ff5ac86acde79d7bb4132dc9848ff673166280003c44d6b';
-    $expectedDedupe = 'ticket:197:partida:null:evento:TICKET_CREADO';
+    $expectedHtmlHash = is_array($row) ? hash('sha256', (string) ($row['html'] ?? '')) : '';
+    $expectedTextHash = is_array($row) ? hash('sha256', (string) ($row['text'] ?? '')) : '';
 
     if (
         !is_array($row)
-        || !is_array($artifact)
-        || (int) ($row['ticket_id'] ?? 0) !== 197
+        || !is_array($ticket)
+        || !preg_match('/^QASMTP-[0-9]{6}$/D', (string) ($ticket['folio'] ?? ''))
+        || (string) ($ticket['observaciones_generales'] ?? '') !== '[QA_FIXTURE:CORREO_SMTP]'
+        || (string) ($ticket['estado'] ?? '') !== 'EN_REVISION'
+        || (int) ($ticket['total_partidas'] ?? -1) !== 0
+        || ($ticket['cancelado_at'] ?? null) !== null
         || (string) ($row['evento'] ?? '') !== 'TICKET_CREADO'
         || (string) ($row['plantilla'] ?? '') !== 'ticket_created'
         || (string) ($row['status'] ?? '') !== 'PENDIENTE'
         || (int) ($row['intentos'] ?? -1) !== 0
         || ($row['ultimo_intento_at'] ?? null) !== null
         || ($row['enviado_at'] ?? null) !== null
-        || count($eligibleRows) !== 1
-        || (int) $eligibleRows[0] !== 1610
-        || (int) ($artifact['ticket_id'] ?? 0) !== 197
-        || (string) ($artifact['folio'] ?? '') !== 'QASMTP-000002'
-        || (string) ($artifact['estado'] ?? '') !== 'EN_REVISION'
-        || (string) ($artifact['observaciones_generales'] ?? '') !== '[QA_FIXTURE:CORREO_SMTP]'
         || (int) ($relations['lines'] ?? -1) !== 0
         || (int) ($relations['attachments'] ?? -1) !== 0
         || (int) ($relations['comments'] ?? -1) !== 0
@@ -234,7 +244,7 @@ try {
         || $envelope['cc'] !== []
         || $envelope['bcc'] !== []
         || (string) ($row['destinatario_email'] ?? '') !== $recipient
-        || trim((string) ($row['subject'] ?? '')) !== '[R-ERP] Ticket QASMTP-000002 creado'
+        || trim((string) ($row['subject'] ?? '')) === ''
         || preg_match('/[\r\n]/', (string) ($row['subject'] ?? '')) === 1
         || hash('sha256', (string) ($row['html'] ?? '')) !== $expectedHtmlHash
         || hash('sha256', (string) ($row['text'] ?? '')) !== $expectedTextHash
@@ -287,7 +297,7 @@ try {
                 'read_current_user' => $readIdentity['current_user_name'],
                 'write_current_user' => $writeIdentity['current_user_name'],
                 'recipient_masked' => $mask($recipient),
-                'outbox_id' => 1610,
+                'outbox_id' => $expectedOutboxId,
                 'eligible_count' => count($eligibleRows),
                 'qa_fixture_present' => is_array($artifact),
                 'mail_account_active' => true,
@@ -338,13 +348,14 @@ try {
     };
 
     $processor = new MailOutboxProcessor($outbox, $configuration, $transport, $secretResolver);
-    $processorResult = $processor->processOne(1610, static function (array $claimedRow, array $message, array $smtpAccount) use ($recipient, $expectedHtmlHash, $expectedTextHash, $expectedDedupe): void {
+    $expectedSubject = (string) ($row['subject'] ?? '');
+    $processorResult = $processor->processOne($expectedOutboxId, static function (array $claimedRow, array $message, array $smtpAccount) use ($expectedOutboxId, $recipient, $expectedHtmlHash, $expectedTextHash, $expectedDedupe, $expectedSubject): void {
         if (
-            (int) ($claimedRow['id'] ?? 0) !== 1610
+            (int) ($claimedRow['id'] ?? 0) !== $expectedOutboxId
             || $message['to'] !== [$recipient]
             || $message['cc'] !== []
             || $message['bcc'] !== []
-            || (string) ($message['subject'] ?? '') !== '[R-ERP] Ticket QASMTP-000002 creado'
+            || (string) ($message['subject'] ?? '') !== $expectedSubject
             || hash('sha256', (string) ($message['html'] ?? '')) !== $expectedHtmlHash
             || hash('sha256', (string) ($message['text'] ?? '')) !== $expectedTextHash
             || (string) ($claimedRow['dedupe_key'] ?? '') !== $expectedDedupe
@@ -356,14 +367,15 @@ try {
         }
     });
 
-    $finalRow = $outbox->findOutboxById(1610);
+    $finalRow = $outbox->findOutboxById($expectedOutboxId);
     $afterOutboxCount = (int) $writePdo->query('SELECT COUNT(*) FROM tickets_productos_correos')->fetchColumn();
-    $afterDedupeCount = (int) $writePdo->query(
-        "SELECT COUNT(*) FROM tickets_productos_correos
-         WHERE dedupe_key = 'ticket:197:partida:null:evento:TICKET_CREADO'"
-    )->fetchColumn();
+    $afterDedupeStatement = $writePdo->prepare(
+        'SELECT COUNT(*) FROM tickets_productos_correos WHERE dedupe_key = :dedupe_key'
+    );
+    $afterDedupeStatement->execute(['dedupe_key' => $expectedDedupe]);
+    $afterDedupeCount = (int) $afterDedupeStatement->fetchColumn();
     $protectedAfter = $qa->protectedEvidence();
-    $artifactAfter = $qa->phaseArtifact('CORREO-SMTP-QA-FIXTURE-INTENCION-1');
+    $artifactAfter = $outbox->findTicketContext($ticketId);
     $finalStatus = (string) ($finalRow['status'] ?? '');
     $deliveryAmbiguous = false;
     $emailsSent = $finalStatus === 'ENVIADO' ? 1 : 0;
@@ -409,7 +421,7 @@ try {
              WHERE status = 'PENDIENTE'
                 OR (status = 'ERROR' AND intentos < max_intentos)"
         )->fetchColumn(),
-        'ticket_197_intact' => is_array($artifactAfter)
+        'qa_ticket_intact' => is_array($artifactAfter)
             && (string) ($artifactAfter['estado'] ?? '') === 'EN_REVISION'
             && (int) ($artifactAfter['total_partidas'] ?? -1) === 0
             && ($artifactAfter['cancelado_at'] ?? null) === null,

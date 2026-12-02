@@ -10,7 +10,8 @@ use App\Domain\Mail\QaMailContext;
 use App\Domain\Mail\SmtpQaFixtureIntentService;
 use App\Domain\Tickets\ProductTicketEmailNotificationService;
 use App\Domain\Tickets\ProductTicketEmailOutboxService;
-use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\ReadConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Database\DatabaseTest;
 use App\Infrastructure\Repositories\MailConfigurationRepository;
 use App\Infrastructure\Repositories\ProductRequestTicketRepository;
@@ -26,12 +27,12 @@ define('BASE_PATH', dirname(__DIR__));
 
 try {
     $command = $argv[1] ?? '';
-    if (!in_array($command, ['audit', 'db:test', 'create'], true)) {
+    if (!in_array($command, ['audit', 'db:test', 'create', 'create-isolated'], true)) {
         throw new RuntimeException('Unknown CORREO-SMTP-QA-FIXTURE-INTENCION-1 command.');
     }
 
     $allowed = ['database', 'confirm-database', 'confirm-event', 'confirm-no-send'];
-    if ($command === 'create') {
+    if (in_array($command, ['create', 'create-isolated'], true)) {
         $allowed[] = 'confirm-create-qa-fixture';
     }
     $options = [];
@@ -52,8 +53,24 @@ try {
         throw new RuntimeException('SMTP QA database configuration is unavailable.');
     }
 
-    $connection = new ConnectionProvider($databaseConfig);
-    $activeDatabase = (string) $connection->pdo()->query('SELECT DATABASE()')->fetchColumn();
+    $readConnection = new ReadConnectionProvider($databaseConfig);
+    $writeConnection = new WriteConnectionProvider($databaseConfig);
+    $readPdo = $readConnection->pdo();
+    $writePdo = $writeConnection->pdo();
+    $readIdentity = $readPdo->query(
+        'SELECT DATABASE() AS database_name, CURRENT_USER() AS current_user_name'
+    )->fetch(PDO::FETCH_ASSOC) ?: [];
+    $writeIdentity = $writePdo->query(
+        'SELECT DATABASE() AS database_name, CURRENT_USER() AS current_user_name'
+    )->fetch(PDO::FETCH_ASSOC) ?: [];
+    if (
+        ($readIdentity['database_name'] ?? null) !== QaMailContext::DATABASE
+        || ($writeIdentity['database_name'] ?? null) !== QaMailContext::DATABASE
+        || ($readIdentity['current_user_name'] ?? null) !== 'consulta@localhost'
+        || ($writeIdentity['current_user_name'] ?? null) !== 'r_erp_tickets_write@localhost'
+    ) {
+        throw new RuntimeException('SMTP QA target identity guard failed.');
+    }
     $context = QaMailContext::fromCli(
         (string) Env::get('MAIL_TEST_RECIPIENT', ''),
         (string) $config->get('app.env', 'production'),
@@ -65,11 +82,11 @@ try {
         (string) ($options['confirm-no-send'] ?? '')
     );
 
-    $qaRepository = new SmtpQaFixtureIntentRepository($connection);
+    $qaRepository = new SmtpQaFixtureIntentRepository($writeConnection);
     $notificationService = new ProductTicketEmailNotificationService(
-        new MailConfigurationService(new MailConfigurationRepository($connection)),
+        new MailConfigurationService(new MailConfigurationRepository($writeConnection)),
         new ProductTicketEmailOutboxService(
-            new ProductTicketEmailOutboxRepository($connection),
+            new ProductTicketEmailOutboxRepository($writeConnection),
             new ProductTicketEmailTemplateRenderer(),
             new ProductTicketEmailTemplatePayloadBuilder(
                 (string) $config->get('app.url', ''),
@@ -79,7 +96,7 @@ try {
         )
     );
     $service = new SmtpQaFixtureIntentService(
-        new ProductRequestTicketRepository($connection),
+        new ProductRequestTicketRepository($writeConnection),
         $qaRepository,
         $notificationService
     );
@@ -87,7 +104,7 @@ try {
     if ($command === 'audit') {
         $result = $service->audit($context);
     } elseif ($command === 'db:test') {
-        $GLOBALS['smtp_qa_fixture_connection'] = $connection;
+        $GLOBALS['smtp_qa_fixture_connection'] = $writeConnection;
         $GLOBALS['smtp_qa_fixture_context'] = $context;
         $GLOBALS['smtp_qa_fixture_service'] = $service;
         $GLOBALS['smtp_qa_fixture_repository'] = $qaRepository;
@@ -98,10 +115,15 @@ try {
         }
         $result = $test->run($connection->pdo(), QaMailContext::DATABASE);
     } else {
-        $result = $service->create(
-            $context,
-            (string) ($options['confirm-create-qa-fixture'] ?? '')
-        );
+        $result = $command === 'create-isolated'
+            ? $service->createIsolated(
+                $context,
+                (string) ($options['confirm-create-qa-fixture'] ?? '')
+            )
+            : $service->create(
+                $context,
+                (string) ($options['confirm-create-qa-fixture'] ?? '')
+            );
     }
 
     echo json_encode(

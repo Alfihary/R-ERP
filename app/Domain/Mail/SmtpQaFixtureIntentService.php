@@ -12,6 +12,7 @@ use RuntimeException;
 final class SmtpQaFixtureIntentService
 {
     public const PHASE = 'CORREO-SMTP-QA-FIXTURE-INTENCION-1';
+    public const ISOLATED_PHASE = 'CORREO-SMTP-QA-FIXTURE-INTENCION-2';
     public const MARKER = '[QA_FIXTURE:CORREO_SMTP]';
 
     public function __construct(
@@ -51,17 +52,34 @@ final class SmtpQaFixtureIntentService
     /** @return array<string, mixed> */
     public function create(QaMailContext $context, string $confirmation): array
     {
+        return $this->createForPhase($context, $confirmation, self::PHASE, true);
+    }
+
+    /** @return array<string, mixed> */
+    public function createIsolated(QaMailContext $context, string $confirmation): array
+    {
+        return $this->createForPhase($context, $confirmation, self::ISOLATED_PHASE, false);
+    }
+
+    /** @return array<string, mixed> */
+    private function createForPhase(
+        QaMailContext $context,
+        string $confirmation,
+        string $phase,
+        bool $requireEmptyEligibleQueue
+    ): array
+    {
         $this->assertContext($context);
         if ($confirmation !== 'YES') {
             throw new QaMailValidationException('SMTP QA fixture creation confirmation is required.');
         }
 
-        return $this->qa->withCreationLock(function () use ($context): array {
-            return $this->qa->transactional(function () use ($context): array {
-                if ($this->qa->phaseArtifact(self::PHASE) !== null) {
+        return $this->qa->withCreationLock(function () use ($context, $phase, $requireEmptyEligibleQueue): array {
+            return $this->qa->transactional(function () use ($context, $phase, $requireEmptyEligibleQueue): array {
+                if ($this->qa->phaseArtifact($phase) !== null) {
                     throw new RuntimeException('SMTP QA phase artifact already exists; rerun refused.');
                 }
-                if ($this->qa->eligibleCount() !== 0) {
+                if ($requireEmptyEligibleQueue && $this->qa->eligibleCount() !== 0) {
                     throw new RuntimeException('SMTP QA fixture requires eligible_count=0 before creation.');
                 }
 
@@ -85,7 +103,7 @@ final class SmtpQaFixtureIntentService
                     $scope['user_id'],
                     'TICKET_CREADO',
                     'Fixture QA persistente para una única intención SMTP controlada.',
-                    ['qa_phase' => self::PHASE, 'qa_no_send' => true]
+                    ['qa_phase' => $phase, 'qa_no_send' => true]
                 );
 
                 $relationsBefore = $this->qa->relationCounts($ticketId);
@@ -114,22 +132,25 @@ final class SmtpQaFixtureIntentService
                     throw new RuntimeException('SMTP QA outbox intention was not created.');
                 }
 
-                $artifact = $this->qa->phaseArtifact(self::PHASE);
+                $artifact = $this->qa->phaseArtifact($phase);
                 if (!is_array($artifact)) {
                     throw new RuntimeException('SMTP QA persisted artifact could not be verified.');
                 }
                 $evidence = $this->safeEvidence($artifact, $context);
                 $relationsAfter = $this->qa->relationCounts($ticketId);
-                if ($relationsAfter['outbox'] !== 1 || $this->qa->eligibleCount() !== 1) {
+                if (
+                    $relationsAfter['outbox'] !== 1
+                    || ($requireEmptyEligibleQueue && $this->qa->eligibleCount() !== 1)
+                ) {
                     throw new RuntimeException('SMTP QA final eligibility invariant failed.');
                 }
 
                 return [
-                    'phase' => self::PHASE,
+                    'phase' => $phase,
                     'created' => true,
                     'artifact' => $evidence,
                     'relations' => $relationsAfter,
-                    'eligible_count' => 1,
+                    'eligible_count' => $this->qa->eligibleCount(),
                     'processor_executed' => false,
                     'smtp_connections' => 0,
                     'emails_sent' => 0,
