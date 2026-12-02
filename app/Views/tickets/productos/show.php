@@ -144,12 +144,6 @@ foreach ($adjuntos as $adjunto) {
             </div>
             <a class="button button--secondary ticket-products__hero-back" href="/tickets/productos">← Volver al listado</a>
         </div>
-        <dl class="ticket-products__detail-header-meta">
-            <div><dt>Solicitante</dt><dd><?= e($personLabel($ticket, 'solicitante_username', 'solicitante_nombre_completo', 'solicitante_usuario_id')) ?></dd></div>
-            <div><dt>Empresa</dt><dd><?= e($entityLabel($ticket, 'empresa_codigo', 'empresa_nombre', 'empresa_id')) ?></dd></div>
-            <div><dt>Almacén</dt><dd><?= e($entityLabel($ticket, 'almacen_codigo', 'almacen_nombre', 'almacen_id')) ?></dd></div>
-            <div><dt>Fecha</dt><dd><?= e($formatDateTime($ticket['created_at'] ?? null)) ?></dd></div>
-        </dl>
         <div class="ticket-products__document-banner" role="note"><span class="ticket-products__document-mark" aria-hidden="true">i</span><span>Este ticket es documental. Autorizar una partida no crea el producto en el catálogo automáticamente.</span></div>
     </header>
 
