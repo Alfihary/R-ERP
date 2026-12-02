@@ -5,7 +5,8 @@ declare(strict_types=1);
 use App\Core\Env;
 use App\Domain\Mail\MailTransport;
 use App\Domain\Mail\MailOutboxProcessor;
-use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\ReadConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Database\DatabaseTest;
 use App\Infrastructure\Mail\PHPMailerMailTransport;
 use App\Infrastructure\Repositories\MailConfigurationRepository;
@@ -94,7 +95,7 @@ function runQaDbTest(): array
 
 try {
     $command = $argv[1] ?? '';
-    if (!in_array($command, ['db:test', 'send-one'], true)) {
+    if (!in_array($command, ['db:test', 'preflight', 'send-one'], true)) {
         throw new SmtpQaSendRefused('Unknown CORREO-SMTP-QA-ENVIO-1 command.');
     }
 
@@ -124,9 +125,11 @@ try {
         'confirm-database',
         'confirm-outbox',
         'confirm-recipient-source',
-        'confirm-real-smtp-send',
-        'confirm-single-attempt',
     ];
+    if ($command === 'send-one') {
+        $required[] = 'confirm-real-smtp-send';
+        $required[] = 'confirm-single-attempt';
+    }
     foreach ($required as $requiredOption) {
         if (!array_key_exists($requiredOption, $options)) {
             throw new SmtpQaSendRefused('Required SMTP QA confirmation is missing.');
@@ -138,8 +141,8 @@ try {
         || $options['confirm-database'] !== 'r_erp_db_core_0_test'
         || $options['confirm-outbox'] !== '1610'
         || $options['confirm-recipient-source'] !== 'MAIL_TEST_RECIPIENT'
-        || $options['confirm-real-smtp-send'] !== 'YES'
-        || $options['confirm-single-attempt'] !== 'YES'
+        || ($command === 'send-one' && $options['confirm-real-smtp-send'] !== 'YES')
+        || ($command === 'send-one' && $options['confirm-single-attempt'] !== 'YES')
     ) {
         throw new SmtpQaSendRefused('SMTP QA send confirmation does not match the authorized scope.');
     }
@@ -156,10 +159,22 @@ try {
         throw new SmtpQaSendRefused('SMTP QA environment or database is not authorized.');
     }
 
-    $connection = new ConnectionProvider($databaseConfig);
-    $pdo = $connection->pdo();
-    $activeDatabase = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
-    if ($activeDatabase !== 'r_erp_db_core_0_test') {
+    $readConnection = new ReadConnectionProvider($databaseConfig);
+    $writeConnection = new WriteConnectionProvider($databaseConfig);
+    $readPdo = $readConnection->pdo();
+    $writePdo = $writeConnection->pdo();
+    $readIdentity = $readPdo->query(
+        'SELECT DATABASE() AS database_name, CURRENT_USER() AS current_user_name'
+    )->fetch(PDO::FETCH_ASSOC) ?: [];
+    $writeIdentity = $writePdo->query(
+        'SELECT DATABASE() AS database_name, CURRENT_USER() AS current_user_name'
+    )->fetch(PDO::FETCH_ASSOC) ?: [];
+    if (
+        ($readIdentity['database_name'] ?? null) !== 'r_erp_db_core_0_test'
+        || ($writeIdentity['database_name'] ?? null) !== 'r_erp_db_core_0_test'
+        || ($readIdentity['current_user_name'] ?? null) !== 'consulta@localhost'
+        || ($writeIdentity['current_user_name'] ?? null) !== 'r_erp_tickets_write@localhost'
+    ) {
         throw new SmtpQaSendRefused('SMTP QA active database mismatch.');
     }
 
@@ -174,20 +189,20 @@ try {
         throw new SmtpQaSendRefused('SMTP QA recipient configuration is invalid.');
     }
 
-    $outbox = new ProductTicketEmailOutboxRepository($connection);
-    $qa = new SmtpQaFixtureIntentRepository($connection);
-    $configuration = new MailConfigurationRepository($connection);
+    $outbox = new ProductTicketEmailOutboxRepository($writeConnection);
+    $qa = new SmtpQaFixtureIntentRepository($writeConnection);
+    $configuration = new MailConfigurationRepository($writeConnection);
     $row = $outbox->findOutboxById(1610);
     $artifact = $qa->phaseArtifact('CORREO-SMTP-QA-FIXTURE-INTENCION-1');
     $relations = $qa->relationCounts(197);
-    $eligibleRows = $pdo->query(
+    $eligibleRows = $writePdo->query(
         "SELECT id FROM tickets_productos_correos
          WHERE status = 'PENDIENTE'
             OR (status = 'ERROR' AND intentos < max_intentos)
          ORDER BY id"
     )->fetchAll(PDO::FETCH_COLUMN);
-    $beforeOutboxCount = (int) $pdo->query('SELECT COUNT(*) FROM tickets_productos_correos')->fetchColumn();
-    $dedupeCount = (int) $pdo->query(
+    $beforeOutboxCount = (int) $writePdo->query('SELECT COUNT(*) FROM tickets_productos_correos')->fetchColumn();
+    $dedupeCount = (int) $writePdo->query(
         "SELECT COUNT(*) FROM tickets_productos_correos
          WHERE dedupe_key = 'ticket:197:partida:null:evento:TICKET_CREADO'"
     )->fetchColumn();
@@ -259,6 +274,30 @@ try {
     }
 
     $protectedBefore = $qa->protectedEvidence();
+    if ($command === 'preflight') {
+        $mask = static function (string $email): string {
+            [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
+            return mb_substr($local, 0, 1, 'UTF-8') . '***@' . $domain;
+        };
+        echo json_encode([
+            'command' => 'preflight',
+            'result' => [
+                'status' => 'PASS',
+                'database' => 'r_erp_db_core_0_test',
+                'read_current_user' => $readIdentity['current_user_name'],
+                'write_current_user' => $writeIdentity['current_user_name'],
+                'recipient_masked' => $mask($recipient),
+                'outbox_id' => 1610,
+                'eligible_count' => count($eligibleRows),
+                'qa_fixture_present' => is_array($artifact),
+                'mail_account_active' => true,
+                'smtp_connections' => 0,
+                'email_sent' => false,
+                'processor_executed' => false,
+            ],
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL;
+        exit(0);
+    }
     $recipientMask = (static function (string $email): string {
         [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
         return mb_substr($local, 0, 1, 'UTF-8') . '***@' . $domain;
@@ -318,8 +357,8 @@ try {
     });
 
     $finalRow = $outbox->findOutboxById(1610);
-    $afterOutboxCount = (int) $pdo->query('SELECT COUNT(*) FROM tickets_productos_correos')->fetchColumn();
-    $afterDedupeCount = (int) $pdo->query(
+    $afterOutboxCount = (int) $writePdo->query('SELECT COUNT(*) FROM tickets_productos_correos')->fetchColumn();
+    $afterDedupeCount = (int) $writePdo->query(
         "SELECT COUNT(*) FROM tickets_productos_correos
          WHERE dedupe_key = 'ticket:197:partida:null:evento:TICKET_CREADO'"
     )->fetchColumn();
