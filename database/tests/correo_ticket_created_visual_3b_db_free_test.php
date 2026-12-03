@@ -89,9 +89,18 @@ $assert(str_contains($html, 'PARTIDAS SOLICITADAS'), 'Requested-lines heading wa
 foreach (['Modelo', 'Marca', 'Proveedor', 'Clave SAT', 'Unidad SAT', 'Moneda', 'Costo', 'Peso', 'Lleva serie', 'Observaciones'] as $label) {
     $assert(str_contains($html, $label), 'Line field missing: ' . $label);
 }
-$assert(str_contains($html, 'padding:10px 12px'), 'Line card was not compacted.');
-$assert(str_contains($html, 'padding:6px 8px'), 'Line detail rows were not compacted.');
-$assert(str_contains($html, 'margin-top:6px'), 'Line grid spacing was not compacted.');
+$assert(str_contains($html, 'padding:8px 10px'), 'Line card was not compacted.');
+$assert(str_contains($html, 'padding:4px 6px'), 'Line detail rows were not compacted.');
+$assert(str_contains($html, 'margin-top:4px'), 'Line grid spacing was not compacted.');
+$attachmentsPayload = $builder->build('TICKET_CREADO', $ticket([
+    'solicitante_nombre' => 'JESÚS',
+    'solicitante_apellido_paterno' => 'GUEVARA',
+]), [$line], 1);
+$attachmentsHtml = $renderer->render('TICKET_CREADO', $attachmentsPayload)->htmlBody;
+$assert(str_contains($attachmentsHtml, 'margin-top:12px;border:1px solid #D9E2EC'), 'Attachments block was not visually softened.');
+$assert(str_contains($attachmentsHtml, 'padding:9px 12px'), 'Attachments block was not compacted.');
+$assert(str_contains($attachmentsHtml, 'font-size:11px;letter-spacing:.5px'), 'Attachments title hierarchy was not reduced.');
+$assert(str_contains($attachmentsHtml, 'font-size:12px;line-height:1.35'), 'Attachments body hierarchy was not reduced.');
 $assert(str_contains($html, 'REFRIGERACIÓN'), 'UTF-8 brand text failed.');
 $assert(str_contains($html, 'Sí'), 'UTF-8 serial label failed.');
 $assert(!str_contains($html, 'Costo sugerido'), 'Old cost label reappeared.');
