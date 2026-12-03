@@ -88,6 +88,7 @@ final readonly class ProductTicketEmailTemplatePayloadBuilder
                 'folio' => $this->text($ticket['folio'] ?? null),
                 'estado' => $this->text($ticket['estado'] ?? null),
                 'created_at' => $createdAt,
+                'almacen_codigo' => $this->nullableText($ticket['almacen_codigo'] ?? null),
                 'cancelled_at' => $cancelledAt,
                 'empresa_nombre' => $this->text($ticket['empresa_nombre'] ?? null),
                 'almacen_nombre' => $this->text(
@@ -150,6 +151,17 @@ final readonly class ProductTicketEmailTemplatePayloadBuilder
                 ),
                 'reference' => $this->nullableText($line['clave_autorizada'] ?? null),
                 'description' => $this->text($line['descripcion'] ?? null),
+                'modelo' => $this->nullableText($line['modelo'] ?? null),
+                'marca' => $this->nullableText($line['marca_texto'] ?? null),
+                'proveedor' => $this->nullableText($line['proveedor_texto'] ?? null),
+                'moneda' => $this->catalogLabel(
+                    $line['moneda_codigo'] ?? null,
+                    $line['moneda_nombre'] ?? null
+                ),
+                'costo' => $this->nullableText($line['costo_sugerido'] ?? null),
+                'peso' => $this->nullableText($line['peso'] ?? null),
+                'lleva_serie' => $line['lleva_serie'] ?? null,
+                'observaciones' => $this->nullableText($line['observaciones'] ?? null),
                 'item_status' => $this->text($line['estado'] ?? null),
                 'unidad_sat_label' => $this->catalogLabel(
                     $line['unidad_sat_autorizada_codigo'] ?? $line['unidad_sat_codigo'] ?? null,

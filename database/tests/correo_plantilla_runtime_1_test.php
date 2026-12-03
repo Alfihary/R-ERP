@@ -37,7 +37,16 @@ return static function (): array {
     $line = static fn (int $number, string $state, array $overrides = []): array => array_replace([
         'numero_partida' => $number,
         'estado' => $state,
+        'modelo' => 'Modelo QA ' . $number,
+        'marca_texto' => 'Marca QA',
         'descripcion' => 'Partida QA ' . $number,
+        'proveedor_texto' => 'Proveedor QA',
+        'moneda_codigo' => 'MXN',
+        'moneda_nombre' => 'Peso mexicano',
+        'costo_sugerido' => '1250.00',
+        'peso' => '3.50',
+        'lleva_serie' => 1,
+        'observaciones' => 'Observación QA',
         'motivo_rechazo' => $state === 'RECHAZADA' ? 'La clave SAT requiere corrección.' : null,
         'comentario_resolucion' => $state === 'APROBADA' ? 'Datos autorizados.' : null,
         'resuelto_at' => '2026-09-30 11:00:00',
@@ -207,6 +216,29 @@ return static function (): array {
         'TICKET_CREADO',
         $builder->build('TICKET_CREADO', $ticket(['total_partidas' => 1]), [$line(1, 'EN_REVISION')], 0)
     );
+    $createdEmptyRender = $renderer->render(
+        'TICKET_CREADO',
+        $builder->build(
+            'TICKET_CREADO',
+            $ticket(['total_partidas' => 1]),
+            [$line(1, 'EN_REVISION', [
+                'modelo' => null,
+                'marca_texto' => null,
+                'proveedor_texto' => null,
+                'moneda_codigo' => null,
+                'moneda_nombre' => null,
+                'costo_sugerido' => null,
+                'peso' => null,
+                'lleva_serie' => null,
+                'observaciones' => null,
+                'unidad_sat_codigo' => null,
+                'unidad_sat_nombre' => null,
+                'clave_sat_codigo' => null,
+                'clave_sat_descripcion' => null,
+            ])],
+            0
+        )
+    );
     $createdTenRender = $renderer->render(
         'TICKET_CREADO',
         $builder->build('TICKET_CREADO', $ticket(['total_partidas' => 10]), $tenLines, 0)
@@ -259,15 +291,16 @@ return static function (): array {
             && str_contains($renders['PARTIDA_APROBADA']->textBody, 'DATOS DE APROBACIÓN')
             && str_contains($renders['TICKET_CANCELADO']->htmlBody, 'ESTADO DEL TICKET')
             && str_contains($renders['TICKET_CANCELADO']->textBody, 'ESTADO DEL TICKET'),
-        'company_context_in_html' => array_reduce($renders, static fn (bool $ok, RenderedEmail $mail): bool => $ok && str_contains($mail->htmlBody, 'Empresa QA &amp; Refrigeración'), true),
+        'company_context_in_html' => str_contains($renders['PARTIDA_APROBADA']->htmlBody, 'Empresa QA &amp; Refrigeración')
+            && str_contains($renders['TICKET_RESUELTO_TOTAL']->htmlBody, 'Empresa QA &amp; Refrigeración'),
         'approved_metadata_not_overwritten' => str_contains($renders['PARTIDA_APROBADA']->htmlBody, '>Partida<')
             && str_contains($renders['PARTIDA_APROBADA']->htmlBody, '>Resultado<')
             && str_contains($renders['PARTIDA_APROBADA']->htmlBody, 'Partida 1'),
         'utf8_output' => preg_match('//u', $allHtml . $allText) === 1,
         'utf8_accents_rendered' => preg_match('//u', $utf8Render->htmlBody . $utf8Render->textBody) === 1
-            && str_contains($utf8Render->htmlBody, 'ERP Refrigeración')
+            && str_contains($utf8Render->htmlBody, 'ERP REFRIGERACIÓN')
             && str_contains($utf8Render->htmlBody, 'Almacén de revisión')
-            && str_contains($utf8Render->textBody, 'Refrigeración')
+            && str_contains($utf8Render->textBody, 'Almacén de revisión')
             && str_contains($utf8Render->textBody, 'revisión'),
         'qa_marker_not_rendered' => !str_contains($utf8Render->htmlBody, '[QA_FIXTURE:CORREO_SMTP]')
             && !str_contains($utf8Render->textBody, '[QA_FIXTURE:CORREO_SMTP]'),
@@ -347,7 +380,7 @@ return static function (): array {
         'created_ten_items_all_rendered' => substr_count($createdTenRender->textBody, 'Resultado:') === 10
             && !str_contains($createdTenRender->textBody, 'más partidas'),
         'created_eleven_items_truncated' => substr_count($createdElevenRender->textBody, 'Resultado:') === 10
-            && str_contains($createdElevenRender->textBody, 'Mostrando 10 de 11 partidas'),
+            && str_contains($createdElevenRender->textBody, '+ 1 partida adicional'),
         'created_sat_fallback_and_no_invented_response' => str_contains($renders['TICKET_CREADO']->textBody, 'Unidad SAT: H87 · Pieza')
             && str_contains($renders['TICKET_CREADO']->textBody, 'Clave SAT: 40101704 · Unidades de condensación')
             && !str_contains($renders['TICKET_CREADO']->textBody, 'Respuesta:')
@@ -358,12 +391,33 @@ return static function (): array {
         'multiple_items_keep_order' => strpos($renders['TICKET_RESUELTO_TOTAL']->textBody, 'Partida 1:') < strpos($renders['TICKET_RESUELTO_TOTAL']->textBody, 'Partida 2:'),
         'ten_items_all_rendered' => substr_count($tenRender->textBody, 'Resultado:') === 10 && !str_contains($tenRender->textBody, 'más partidas'),
         'eleven_items_truncated' => substr_count($elevenRender->textBody, 'Resultado:') === 10 && str_contains($elevenRender->textBody, 'Mostrando 10 de 11 partidas'),
-        'created_eleven_html_truncated' => str_contains($createdElevenRender->htmlBody, 'Mostrando 10 de 11 partidas')
+        'created_eleven_html_truncated' => str_contains($createdElevenRender->htmlBody, '+ 1 partida adicional')
             && substr_count($createdElevenRender->htmlBody, 'class="partida-card"') === 10,
         'total_items_validation' => $fails(fn () => $renderer->render('PARTIDA_APROBADA', $manual($approvedPayload, totalItems: 0))),
         'cta_safe_url' => str_contains($renders['TICKET_CREADO']->htmlBody, 'href="http://localhost:8000/tickets/productos/901"'),
-        'preheader_contains_event_context' => str_contains($renders['TICKET_CREADO']->htmlBody, 'Ticket creado · QA-900001 · EN REVISIÓN'),
+        'preheader_contains_event_context' => str_contains($renders['TICKET_CREADO']->htmlBody, 'Ticket creado · QA-900001 · En revisión'),
         'cta_plain_fallback_present' => substr_count($renders['TICKET_CREADO']->htmlBody, 'http://localhost:8000/tickets/productos/901') >= 2,
+        'created_company_hidden' => !str_contains($renders['TICKET_CREADO']->htmlBody, 'Empresa QA')
+            && !str_contains($renders['TICKET_CREADO']->textBody, 'Empresa QA'),
+        'created_warehouse_visible' => str_contains($renders['TICKET_CREADO']->htmlBody, 'NTE · Almacén Norte')
+            && str_contains($renders['TICKET_CREADO']->textBody, 'NTE · Almacén Norte'),
+        'created_line_details_visible' => str_contains($renders['TICKET_CREADO']->htmlBody, 'PARTIDAS SOLICITADAS')
+            && str_contains($renders['TICKET_CREADO']->htmlBody, 'Modelo QA 1')
+            && str_contains($renders['TICKET_CREADO']->htmlBody, '>Costo<')
+            && str_contains($renders['TICKET_CREADO']->htmlBody, 'Lleva serie')
+            && str_contains($renders['TICKET_CREADO']->textBody, 'Proveedor: Proveedor QA'),
+        'created_empty_fields_hidden' => !str_contains($createdEmptyRender->htmlBody, '>Modelo<')
+            && !str_contains($createdEmptyRender->htmlBody, '>Marca<')
+            && !str_contains($createdEmptyRender->htmlBody, '>Proveedor<')
+            && !str_contains($createdEmptyRender->htmlBody, '>Costo<')
+            && !str_contains($createdEmptyRender->htmlBody, '>Lleva serie<'),
+        'created_serial_humanized' => str_contains($renders['TICKET_CREADO']->htmlBody, '>Sí<')
+            && !str_contains($renders['TICKET_CREADO']->htmlBody, '>1<'),
+        'created_currency_and_sat_humanized' => str_contains($renders['TICKET_CREADO']->htmlBody, 'MXN · Peso mexicano')
+            && str_contains($renders['TICKET_CREADO']->htmlBody, '40101704 · Unidades de condensación'),
+        'created_plain_line_details_aligned' => str_contains($renders['TICKET_CREADO']->textBody, 'PARTIDAS SOLICITADAS')
+            && str_contains($renders['TICKET_CREADO']->textBody, 'Costo: 1250.00')
+            && str_contains($renders['TICKET_CREADO']->textBody, 'Lleva serie: Sí'),
         'unsafe_url_rejected' => $fails(fn () => $renderer->render('TICKET_CREADO', $manual($createdPayload, ctaUrl: 'javascript:alert(1)'))),
         'raw_html_field_rejected' => $fails(function () use ($renderer, $manual, $approvedPayload): void {
             $items = $approvedPayload->items;

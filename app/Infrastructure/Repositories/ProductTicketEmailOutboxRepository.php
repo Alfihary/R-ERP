@@ -97,7 +97,14 @@ final class ProductTicketEmailOutboxRepository implements ProductTicketEmailOutb
                 p.ticket_producto_id,
                 p.numero_partida,
                 p.estado,
+                p.modelo,
+                p.marca_texto,
                 p.descripcion,
+                p.proveedor_texto,
+                p.costo_sugerido,
+                p.peso,
+                p.lleva_serie,
+                p.observaciones,
                 p.motivo_rechazo,
                 p.comentario_resolucion,
                 p.resuelto_at,
@@ -110,12 +117,15 @@ final class ProductTicketEmailOutboxRepository implements ProductTicketEmailOutb
                 usa.codigo AS unidad_sat_autorizada_codigo,
                 usa.nombre AS unidad_sat_autorizada_nombre,
                 csa.codigo AS clave_sat_autorizada_codigo,
-                csa.descripcion AS clave_sat_autorizada_descripcion
+                csa.descripcion AS clave_sat_autorizada_descripcion,
+                m.codigo AS moneda_codigo,
+                m.nombre AS moneda_nombre
              FROM tickets_productos_partidas p
              LEFT JOIN unidades_sat us ON us.id = p.unidad_sat_id
              LEFT JOIN claves_sat cs ON cs.id = p.clave_sat_id
              LEFT JOIN unidades_sat usa ON usa.id = p.unidad_sat_id_autorizada
              LEFT JOIN claves_sat csa ON csa.id = p.clave_sat_id_autorizada
+             LEFT JOIN monedas m ON m.id = p.moneda_id
              WHERE p.id = :partida_id
                AND p.ticket_producto_id = :ticket_id
                AND p.deleted_at IS NULL

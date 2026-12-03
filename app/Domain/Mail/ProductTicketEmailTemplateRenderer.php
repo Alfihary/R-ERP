@@ -210,9 +210,9 @@ final class ProductTicketEmailTemplateRenderer
         $eventContent = match ($payload->event) {
             'TICKET_CREADO' => [
                 'title' => 'Ticket creado',
-                'status_label' => 'EN REVISIÓN',
+                'status_label' => 'En revisión',
                 'status_tone' => 'review',
-                'summary' => 'El ticket ' . $folio . ' fue recibido y se encuentra en revisión.',
+                'summary' => 'Se registró una nueva solicitud de alta de producto y está lista para revisión.',
                 'section' => 'DATOS DEL TICKET',
             ],
             'PARTIDA_APROBADA' => [
@@ -272,14 +272,13 @@ final class ProductTicketEmailTemplateRenderer
         ];
         $htmlMetadata = $metadata;
         if ($payload->event === 'TICKET_CREADO') {
-            $metadata[] = [
-                'label' => 'Creado',
-                'value' => $this->formatDate($payload->ticket['created_at'], $payload->timezone),
+            $metadata = [
+                ['label' => 'Almacén', 'value' => $this->warehouseLabel($payload->ticket)],
+                ['label' => 'Fecha', 'value' => $this->formatDateOnly($payload->ticket['created_at'], $payload->timezone)],
             ];
             $metadata[] = ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems];
             $htmlMetadata = [
-                ['label' => 'Empresa', 'value' => (string) $payload->ticket['empresa_nombre']],
-                ['label' => 'Almacén', 'value' => (string) $payload->ticket['almacen_nombre']],
+                ['label' => 'Almacén', 'value' => $this->warehouseLabel($payload->ticket)],
                 ['label' => 'Fecha', 'value' => $this->formatDateOnly($payload->ticket['created_at'], $payload->timezone)],
                 ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
             ];
@@ -374,6 +373,19 @@ final class ProductTicketEmailTemplateRenderer
         ];
     }
 
+    /** @param array<string, mixed> $ticket */
+    private function warehouseLabel(array $ticket): string
+    {
+        $code = trim((string) ($ticket['almacen_codigo'] ?? ''));
+        $name = trim((string) ($ticket['almacen_nombre'] ?? ''));
+
+        if ($code !== '' && $name !== '') {
+            return $code . ' · ' . $name;
+        }
+
+        return $name !== '' ? $name : $code;
+    }
+
     private function subject(ProductTicketEmailTemplatePayload $payload): string
     {
         $folio = (string) $payload->ticket['folio'];
@@ -404,7 +416,10 @@ final class ProductTicketEmailTemplateRenderer
             'COMENTARIO_AGREGADO', 'ADJUNTO_CARGADO' => ['end' => '#1686D7', 'badge_bg' => '#164F80', 'badge_border' => '#6EB6E8', 'badge_text' => '#D9F0FF'],
             default => throw new ProductTicketEmailTemplateValidationException('Unsupported header event.'),
         };
-        $brandMarkup = '<span aria-hidden="true" style="display:inline-block;margin-right:6px;color:#25C3CF;font-size:14px;line-height:1">&#8226;</span><span style="color:#9ED8FF">' . $this->escape($model['brand_label']) . '</span>';
+        $brandText = $model['event'] === 'TICKET_CREADO'
+            ? $model['system_name'] . ' · ' . $model['brand_label']
+            : $model['brand_label'];
+        $brandMarkup = '<span style="color:#9ED8FF">' . $this->escape($brandText) . '</span>';
         $headerLeftPadding = '32px 28px 30px';
         $headerBrandMargin = 'margin:0 0 14px';
         $headerFolioPadding = '32px 28px 30px';
@@ -430,10 +445,12 @@ final class ProductTicketEmailTemplateRenderer
                 : '<table role="presentation" width="100%" style="margin-top:20px;border:1px solid #CBD7E6;border-left:5px solid ' . $tone['accent'] . ';background:#F4F7FB"><tr><td style="padding:16px 18px"><strong>Nota</strong><br>' . $this->escape($model['note']) . '</td></tr></table>';
         }
         $truncated = $model['truncated']
-            ? '<p style="margin:20px 0 0;color:#465B74">Mostrando ' . count($model['items']) . ' de ' . (int) $model['total_items'] . ' partidas. Consulta el ticket completo en R-ERP.</p>'
+            ? '<p style="margin:20px 0 0;color:#465B74">' . ($model['event'] === 'TICKET_CREADO'
+                ? '+ ' . (int) $model['omitted_items'] . ' ' . ((int) $model['omitted_items'] === 1 ? 'partida adicional' : 'partidas adicionales') . '. Consulta el ticket completo en R-ERP.'
+                : 'Mostrando ' . count($model['items']) . ' de ' . (int) $model['total_items'] . ' partidas. Consulta el ticket completo en R-ERP.') . '</p>'
             : '';
         $itemsHeading = $model['items'] !== []
-            ? '<table role="presentation" width="100%" style="margin:2px 0 12px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">PARTIDAS DEL TICKET</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
+            ? '<table role="presentation" width="100%" style="margin:2px 0 12px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . ($model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : 'PARTIDAS DEL TICKET') . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
             : '';
 
         $preheader = '<div style="display:none!important;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;font-size:1px;line-height:1px">' . $this->escape($model['preheader']) . '</div>';
@@ -508,6 +525,10 @@ final class ProductTicketEmailTemplateRenderer
     /** @param list<array<string, mixed>> $items */
     private function htmlItems(array $items, string $event): string
     {
+        if ($event === 'TICKET_CREADO') {
+            return $this->htmlCreatedItems($items);
+        }
+
         $html = '';
         foreach ($items as $item) {
             $tone = match ($item['item_tone']) {
@@ -549,6 +570,63 @@ final class ProductTicketEmailTemplateRenderer
         return $html;
     }
 
+    /** @param list<array<string, mixed>> $items */
+    private function htmlCreatedItems(array $items): string
+    {
+        $html = '';
+        foreach ($items as $item) {
+            $tone = ['accent' => '#0D9EC4', 'bg' => '#EEF8FB'];
+            $fields = $this->createdLineFields($item);
+            $detailRows = '';
+            foreach (array_chunk($fields, 2) as $row) {
+                $detailRows .= '<tr>';
+                foreach ($row as [$label, $value]) {
+                    $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:9px 10px;vertical-align:top"><span style="display:block;margin-bottom:3px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase">' . $this->escape($label) . '</span><strong style="font-size:13px;line-height:1.35;overflow-wrap:anywhere">' . $this->escape($value) . '</strong></td>';
+                }
+                if (count($row) === 1) {
+                    $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:9px 10px;vertical-align:top"></td>';
+                }
+                $detailRows .= '</tr>';
+            }
+
+            $description = $this->escape((string) $item['description']);
+            $html .= '<table class="partida-card" role="presentation" width="100%" style="margin:0 0 12px;border:1px solid #CBD7E6;border-left:5px solid ' . $tone['accent'] . ';border-radius:9px;border-collapse:separate;border-spacing:0;background:#F4F7FB"><tr><td style="padding:14px 14px"><table role="presentation" width="100%" style="border-collapse:collapse;border-spacing:0"><tr><td style="vertical-align:top"><span style="display:block;margin-bottom:3px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase">Partida ' . (int) $item['partida_numero'] . '</span><h3 style="margin:0;font-size:17px;line-height:1.25;overflow-wrap:anywhere">' . $description . '</h3></td><td style="text-align:right;vertical-align:top;padding-left:8px"><span style="display:inline-block;padding:4px 8px;border:1px solid ' . $tone['accent'] . ';border-radius:14px;background:' . $tone['bg'] . ';color:' . $tone['accent'] . ';font-size:10px;font-weight:bold;white-space:nowrap">' . $this->escape((string) $item['item_status_label']) . '</span></td></tr></table>' . ($detailRows === '' ? '' : '<table role="presentation" width="100%" style="margin-top:10px;background:#FFFFFF;border-collapse:collapse;border-spacing:0;table-layout:fixed">' . $detailRows . '</table>') . '</td></tr></table>';
+        }
+
+        return $html;
+    }
+
+    /** @param array<string, mixed> $item @return list<array{0:string,1:string}> */
+    private function createdLineFields(array $item): array
+    {
+        $fields = [
+            ['Modelo', $this->optionalText($item['modelo'] ?? null, 'items.modelo')],
+            ['Marca', $this->optionalText($item['marca'] ?? null, 'items.marca')],
+            ['Proveedor', $this->optionalText($item['proveedor'] ?? null, 'items.proveedor')],
+            ['Clave SAT', $this->optionalText($item['clave_sat_label'] ?? null, 'items.clave_sat_label')],
+            ['Unidad SAT', $this->optionalText($item['unidad_sat_label'] ?? null, 'items.unidad_sat_label')],
+            ['Moneda', $this->optionalText($item['moneda'] ?? null, 'items.moneda')],
+            ['Costo', $this->optionalText($item['costo'] ?? null, 'items.costo')],
+            ['Peso', $this->optionalText($item['peso'] ?? null, 'items.peso')],
+            ['Lleva serie', $this->serialLabel($item['lleva_serie'] ?? null)],
+            ['Observaciones', $this->optionalText($item['observaciones'] ?? null, 'items.observaciones')],
+        ];
+
+        return array_values(array_filter(
+            $fields,
+            static fn (array $field): bool => $field[1] !== null && trim((string) $field[1]) !== ''
+        ));
+    }
+
+    private function serialLabel(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return in_array(strtolower((string) $value), ['1', 'true', 'sí', 'si'], true) ? 'Sí' : 'No';
+    }
+
     /** @param array<string, mixed> $model */
     private function text(array $model): string
     {
@@ -572,7 +650,7 @@ final class ProductTicketEmailTemplateRenderer
         $lines[] = '';
         $lines[] = (string) $model['section'];
         if ($model['items'] !== []) {
-            $lines[] = 'PARTIDAS DEL TICKET';
+            $lines[] = $model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : 'PARTIDAS DEL TICKET';
             foreach ($model['items'] as $item) {
                 $lines[] = '';
                 $lines[] = 'Partida '
@@ -581,13 +659,16 @@ final class ProductTicketEmailTemplateRenderer
                     . $this->sanitizePlainTextValue((string) $item['description']);
                 $lines[] = 'Resultado: '
                     . $this->sanitizePlainTextValue((string) $item['item_status_label']);
-                foreach ([
-                    'Referencia' => $item['reference'] ?? null,
-                    'Unidad SAT' => $item['unidad_sat_label'] ?? null,
-                    'Clave SAT' => $item['clave_sat_label'] ?? null,
-                    'Motivo' => $item['reason'] ?? null,
-                    'Respuesta' => $item['response'] ?? null,
-                ] as $label => $value) {
+                $lineFields = $model['event'] === 'TICKET_CREADO'
+                    ? $this->createdLineFields($item)
+                    : [
+                        ['Referencia', $item['reference'] ?? null],
+                        ['Unidad SAT', $item['unidad_sat_label'] ?? null],
+                        ['Clave SAT', $item['clave_sat_label'] ?? null],
+                        ['Motivo', $item['reason'] ?? null],
+                        ['Respuesta', $item['response'] ?? null],
+                    ];
+                foreach ($lineFields as [$label, $value]) {
                     if (is_string($value) && trim($value) !== '') {
                         $lines[] = $label . ': ' . $this->sanitizePlainTextValue($value);
                     }
@@ -605,7 +686,9 @@ final class ProductTicketEmailTemplateRenderer
         }
         if ($model['truncated']) {
             $lines[] = '';
-            $lines[] = 'Mostrando ' . count($model['items']) . ' de ' . (int) $model['total_items'] . ' partidas. Consulta el ticket completo en R-ERP.';
+            $lines[] = $model['event'] === 'TICKET_CREADO'
+                ? '+ ' . (int) $model['omitted_items'] . ' ' . ((int) $model['omitted_items'] === 1 ? 'partida adicional' : 'partidas adicionales') . '. Consulta el ticket completo en R-ERP.'
+                : 'Mostrando ' . count($model['items']) . ' de ' . (int) $model['total_items'] . ' partidas. Consulta el ticket completo en R-ERP.';
         }
 
         $lines[] = '';
