@@ -352,7 +352,7 @@ final class ProductTicketEmailTemplateRenderer
             'subtitle' => 'Notificación automática del sistema',
             'preheader' => $eventContent['title'] . ' · ' . $folio . ' · ' . $eventContent['status_label'],
             'folio' => $folio,
-            'greeting' => 'Hola ' . $payload->displayName . ',',
+            'greeting' => $this->greeting($payload),
             'metadata' => $metadata,
             'html_metadata' => $htmlMetadata,
             'html_section' => $eventContent['section'],
@@ -384,6 +384,57 @@ final class ProductTicketEmailTemplateRenderer
         }
 
         return $name !== '' ? $name : $code;
+    }
+
+    private function greeting(ProductTicketEmailTemplatePayload $payload): string
+    {
+        $firstName = $this->firstWord($payload->ticket['solicitante_nombre'] ?? null);
+        $paternalSurname = $this->personalNamePart($payload->ticket['solicitante_apellido_paterno'] ?? null);
+
+        if ($firstName !== null && $paternalSurname !== null) {
+            return 'Hola ' . $firstName . ' ' . $paternalSurname . ',';
+        }
+        if ($firstName !== null) {
+            return 'Hola ' . $firstName . ',';
+        }
+
+        $displayName = $this->fallbackLabel($payload->displayName);
+        if ($displayName !== null) {
+            return 'Hola ' . $displayName . ',';
+        }
+
+        $username = $this->fallbackLabel($payload->ticket['solicitante_username'] ?? null);
+
+        return 'Hola ' . ($username ?? 'usuario') . ',';
+    }
+
+    private function firstWord(mixed $value): ?string
+    {
+        $value = $this->personalNamePart($value);
+        if ($value === null) {
+            return null;
+        }
+
+        return explode(' ', $value, 2)[0];
+    }
+
+    private function personalNamePart(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        $value = preg_replace('/\s+/u', ' ', $value) ?? $value;
+
+        return mb_convert_case($value, MB_CASE_TITLE, 'UTF-8');
+    }
+
+    private function fallbackLabel(mixed $value): ?string
+    {
+        $value = preg_replace('/\s+/u', ' ', trim((string) $value)) ?? trim((string) $value);
+
+        return $value === '' ? null : $value;
     }
 
     private function subject(ProductTicketEmailTemplatePayload $payload): string
@@ -581,16 +632,16 @@ final class ProductTicketEmailTemplateRenderer
             foreach (array_chunk($fields, 2) as $row) {
                 $detailRows .= '<tr>';
                 foreach ($row as [$label, $value]) {
-                    $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:9px 10px;vertical-align:top"><span style="display:block;margin-bottom:3px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase">' . $this->escape($label) . '</span><strong style="font-size:13px;line-height:1.35;overflow-wrap:anywhere">' . $this->escape($value) . '</strong></td>';
+                    $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:6px 8px;vertical-align:top"><span style="display:block;margin-bottom:2px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase">' . $this->escape($label) . '</span><strong style="font-size:13px;line-height:1.3;overflow-wrap:anywhere">' . $this->escape($value) . '</strong></td>';
                 }
                 if (count($row) === 1) {
-                    $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:9px 10px;vertical-align:top"></td>';
+                    $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:6px 8px;vertical-align:top"></td>';
                 }
                 $detailRows .= '</tr>';
             }
 
             $description = $this->escape((string) $item['description']);
-            $html .= '<table class="partida-card" role="presentation" width="100%" style="margin:0 0 12px;border:1px solid #CBD7E6;border-left:5px solid ' . $tone['accent'] . ';border-radius:9px;border-collapse:separate;border-spacing:0;background:#F4F7FB"><tr><td style="padding:14px 14px"><table role="presentation" width="100%" style="border-collapse:collapse;border-spacing:0"><tr><td style="vertical-align:top"><span style="display:block;margin-bottom:3px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase">Partida ' . (int) $item['partida_numero'] . '</span><h3 style="margin:0;font-size:17px;line-height:1.25;overflow-wrap:anywhere">' . $description . '</h3></td><td style="text-align:right;vertical-align:top;padding-left:8px"><span style="display:inline-block;padding:4px 8px;border:1px solid ' . $tone['accent'] . ';border-radius:14px;background:' . $tone['bg'] . ';color:' . $tone['accent'] . ';font-size:10px;font-weight:bold;white-space:nowrap">' . $this->escape((string) $item['item_status_label']) . '</span></td></tr></table>' . ($detailRows === '' ? '' : '<table role="presentation" width="100%" style="margin-top:10px;background:#FFFFFF;border-collapse:collapse;border-spacing:0;table-layout:fixed">' . $detailRows . '</table>') . '</td></tr></table>';
+            $html .= '<table class="partida-card" role="presentation" width="100%" style="margin:0 0 10px;border:1px solid #CBD7E6;border-left:5px solid ' . $tone['accent'] . ';border-radius:9px;border-collapse:separate;border-spacing:0;background:#F4F7FB"><tr><td style="padding:10px 12px"><table role="presentation" width="100%" style="border-collapse:collapse;border-spacing:0"><tr><td style="vertical-align:top"><span style="display:block;margin-bottom:2px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase">Partida ' . (int) $item['partida_numero'] . '</span><h3 style="margin:0;font-size:17px;line-height:1.2;overflow-wrap:anywhere">' . $description . '</h3></td><td style="text-align:right;vertical-align:top;padding-left:8px"><span style="display:inline-block;padding:4px 8px;border:1px solid ' . $tone['accent'] . ';border-radius:14px;background:' . $tone['bg'] . ';color:' . $tone['accent'] . ';font-size:10px;font-weight:bold;white-space:nowrap">' . $this->escape((string) $item['item_status_label']) . '</span></td></tr></table>' . ($detailRows === '' ? '' : '<table role="presentation" width="100%" style="margin-top:6px;background:#FFFFFF;border-collapse:collapse;border-spacing:0;table-layout:fixed">' . $detailRows . '</table>') . '</td></tr></table>';
         }
 
         return $html;

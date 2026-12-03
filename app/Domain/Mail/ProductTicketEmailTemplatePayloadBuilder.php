@@ -111,8 +111,20 @@ final readonly class ProductTicketEmailTemplatePayloadBuilder
                 'cancelado_por_nombre' => $this->nullableText(
                     $ticket['cancelado_por_username'] ?? null
                 ),
+                'solicitante_nombre' => $this->nullableText(
+                    $ticket['solicitante_nombre'] ?? null
+                ),
+                'solicitante_apellido_paterno' => $this->nullableText(
+                    $ticket['solicitante_apellido_paterno'] ?? null
+                ),
+                'solicitante_apellido_materno' => $this->nullableText(
+                    $ticket['solicitante_apellido_materno'] ?? null
+                ),
+                'solicitante_username' => $this->nullableText(
+                    $ticket['solicitante_username'] ?? null
+                ),
             ],
-            $this->text($ticket['solicitante_username'] ?? null),
+            $this->text($ticket['display_name'] ?? $ticket['solicitante_username'] ?? null),
             $items,
             $attachmentsCount,
             $totalItems,
