@@ -105,6 +105,37 @@ $assert(str_contains($html, 'REFRIGERACIÓN'), 'UTF-8 brand text failed.');
 $assert(str_contains($html, 'Sí'), 'UTF-8 serial label failed.');
 $assert(!str_contains($html, 'Costo sugerido'), 'Old cost label reappeared.');
 
+$renderVariant = static function (string $cost, string $weight, int $attachments) use ($builder, $renderer, $ticket, $line): array {
+    $variantLine = array_replace($line, [
+        'costo_sugerido' => $cost,
+        'peso' => $weight,
+    ]);
+    $payload = $builder->build('TICKET_CREADO', $ticket(), [$variantLine], $attachments);
+    $rendered = $renderer->render('TICKET_CREADO', $payload);
+
+    return [$rendered->htmlBody, $rendered->textBody];
+};
+
+[$costHtml, $costText] = $renderVariant('324.000000', '1.230000', 0);
+$assert(str_contains($costHtml, '>324.00<') && str_contains($costText, 'Costo: 324.00'), 'Cost precision was not humanized.');
+[$costHtml, $costText] = $renderVariant('324.500000', '1.000000', 0);
+$assert(str_contains($costHtml, '>324.50<') && str_contains($costText, 'Costo: 324.50'), 'Half-cent cost formatting failed.');
+[$costHtml, $costText] = $renderVariant('0.000000', '1.200000', 0);
+$assert(str_contains($costHtml, '>0.00<') && str_contains($costText, 'Costo: 0.00'), 'Zero cost formatting failed.');
+$assert(str_contains($costHtml, '>1.2<') && str_contains($costText, 'Peso: 1.2'), 'Variable weight formatting failed.');
+[$costHtml, $costText] = $renderVariant('10.00', '0.125000', 0);
+$assert(str_contains($costHtml, '>0.125<') && str_contains($costText, 'Peso: 0.125'), 'Precise weight formatting failed.');
+
+[$attachmentHtml, $attachmentText] = $renderVariant('324.00', '1.23', 1);
+$assert(str_contains($attachmentHtml, 'Este ticket tiene 1 archivo de soporte. Consulta el ticket para revisarlo.'), 'Singular attachment copy failed in HTML.');
+$assert(str_contains($attachmentText, 'Adjuntos: Este ticket tiene 1 archivo de soporte. Consulta el ticket para revisarlo.'), 'Singular attachment copy failed in text.');
+[$attachmentHtml, $attachmentText] = $renderVariant('324.00', '1.23', 2);
+$assert(str_contains($attachmentHtml, 'Este ticket tiene 2 archivos de soporte. Consulta el ticket para revisarlos.'), 'Plural attachment copy failed in HTML.');
+$assert(str_contains($attachmentText, 'Adjuntos: Este ticket tiene 2 archivos de soporte. Consulta el ticket para revisarlos.'), 'Plural attachment copy failed in text.');
+$assert(!str_contains($attachmentHtml, 'archivo(s)'), 'Parenthesized attachment copy remains in HTML.');
+$assert(!str_contains($attachmentText, 'archivo(s)'), 'Parenthesized attachment copy remains in text.');
+$assert(!str_contains($costHtml, 'Adjuntos:'), 'Zero attachment policy was changed.');
+
 echo json_encode([
     'pass' => true,
     'greeting_first_name_paternal' => true,

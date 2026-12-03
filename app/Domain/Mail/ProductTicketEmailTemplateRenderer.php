@@ -485,9 +485,10 @@ final class ProductTicketEmailTemplateRenderer
         $items = $this->htmlItems($model['items'], $model['event']);
         $attachments = '';
         if ($model['attachments_count'] > 0) {
+            $attachmentCopy = $this->attachmentCopy((int) $model['attachments_count']);
             $attachments = $model['event'] === 'PARTIDA_RECHAZADA'
-                ? '<table role="presentation" width="100%" style="margin-top:12px;border:1px solid #D4E0ED;background:#F8FAFC;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:9px 12px;color:#52657A;font-size:12px;line-height:1.35"><span style="display:block;margin-bottom:2px;color:#163A62;font-size:11px;letter-spacing:.5px"><strong>Adjuntos</strong></span><span style="font-size:12px">Este ticket tiene ' . (int) $model['attachments_count'] . ' archivo(s) de soporte. Consulta el ticket para revisarlos.</span></td></tr></table>'
-                : '<table role="presentation" width="100%" style="margin-top:12px;border:1px solid #D9E2EC;background:#F8FAFC;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:9px 12px;color:#52657A;font-size:12px;line-height:1.35"><span style="display:block;margin-bottom:2px;color:#52657A;font-size:11px;letter-spacing:.5px"><strong>Adjuntos</strong></span><span>Este ticket tiene ' . (int) $model['attachments_count'] . ' archivo(s) de soporte. Consulta el ticket para revisarlos.</span></td></tr></table>';
+                ? '<table role="presentation" width="100%" style="margin-top:12px;border:1px solid #D4E0ED;background:#F8FAFC;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:9px 12px;color:#52657A;font-size:12px;line-height:1.35"><span style="display:block;margin-bottom:2px;color:#163A62;font-size:11px;letter-spacing:.5px"><strong>Adjuntos</strong></span><span style="font-size:12px">' . $this->escape($attachmentCopy) . '</span></td></tr></table>'
+                : '<table role="presentation" width="100%" style="margin-top:12px;border:1px solid #D9E2EC;background:#F8FAFC;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:9px 12px;color:#52657A;font-size:12px;line-height:1.35"><span style="display:block;margin-bottom:2px;color:#52657A;font-size:11px;letter-spacing:.5px"><strong>Adjuntos</strong></span><span>' . $this->escape($attachmentCopy) . '</span></td></tr></table>';
         }
         $note = '';
         if (is_string($model['note']) && trim($model['note']) !== '') {
@@ -657,8 +658,8 @@ final class ProductTicketEmailTemplateRenderer
             ['Clave SAT', $this->optionalText($item['clave_sat_label'] ?? null, 'items.clave_sat_label')],
             ['Unidad SAT', $this->optionalText($item['unidad_sat_label'] ?? null, 'items.unidad_sat_label')],
             ['Moneda', $this->optionalText($item['moneda'] ?? null, 'items.moneda')],
-            ['Costo', $this->optionalText($item['costo'] ?? null, 'items.costo')],
-            ['Peso', $this->optionalText($item['peso'] ?? null, 'items.peso')],
+            ['Costo', $this->formatMoney($item['costo'] ?? null)],
+            ['Peso', $this->formatDecimal($item['peso'] ?? null)],
             ['Lleva serie', $this->serialLabel($item['lleva_serie'] ?? null)],
             ['Observaciones', $this->optionalText($item['observaciones'] ?? null, 'items.observaciones')],
         ];
@@ -667,6 +668,68 @@ final class ProductTicketEmailTemplateRenderer
             $fields,
             static fn (array $field): bool => $field[1] !== null && trim((string) $field[1]) !== ''
         ));
+    }
+
+    private function formatMoney(mixed $value): ?string
+    {
+        $value = $this->optionalText($value, 'items.costo');
+        if ($value === null || preg_match('/^-?\d+(?:\.\d+)?$/', $value) !== 1) {
+            return $value;
+        }
+
+        $parts = array_pad(explode('.', $value, 2), 2, '');
+        $integer = $parts[0];
+        $fraction = $parts[1];
+        $negative = str_starts_with($integer, '-');
+        $integer = ltrim($negative ? substr($integer, 1) : $integer, '0');
+        $integer = $integer === '' ? '0' : $integer;
+        $fraction = str_pad($fraction, 3, '0');
+        $cents = substr($fraction, 0, 2);
+        if ((int) $fraction[2] >= 5) {
+            $digits = str_split($integer . $cents);
+            for ($index = count($digits) - 1; $index >= 0; $index--) {
+                if ($digits[$index] !== '9') {
+                    $digits[$index] = (string) ((int) $digits[$index] + 1);
+                    break;
+                }
+                $digits[$index] = '0';
+            }
+            if ($index < 0) {
+                array_unshift($digits, '1');
+            }
+            $digits = implode('', $digits);
+            $integer = substr($digits, 0, -2);
+            $cents = substr($digits, -2);
+        }
+
+        return ($negative ? '-' : '') . $integer . '.' . $cents;
+    }
+
+    private function formatDecimal(mixed $value): ?string
+    {
+        $value = $this->optionalText($value, 'items.peso');
+        if ($value === null || preg_match('/^-?\d+(?:\.\d+)?$/', $value) !== 1) {
+            return $value;
+        }
+
+        $parts = array_pad(explode('.', $value, 2), 2, '');
+        $integer = $parts[0];
+        $fraction = $parts[1];
+        $negative = str_starts_with($integer, '-');
+        $integer = ltrim($negative ? substr($integer, 1) : $integer, '0');
+        $integer = $integer === '' ? '0' : $integer;
+        $fraction = rtrim($fraction, '0');
+
+        return ($negative ? '-' : '') . $integer . ($fraction === '' ? '' : '.' . $fraction);
+    }
+
+    private function attachmentCopy(int $count): string
+    {
+        $noun = $count === 1 ? 'archivo' : 'archivos';
+        $verb = $count === 1 ? 'revisarlo' : 'revisarlos';
+
+        return 'Este ticket tiene ' . $count . ' ' . $noun
+            . ' de soporte. Consulta el ticket para ' . $verb . '.';
     }
 
     private function serialLabel(mixed $value): ?string
@@ -729,7 +792,7 @@ final class ProductTicketEmailTemplateRenderer
 
         if ($model['attachments_count'] > 0) {
             $lines[] = '';
-            $lines[] = 'Adjuntos: este ticket tiene ' . $model['attachments_count'] . ' archivo(s) de soporte.';
+            $lines[] = 'Adjuntos: ' . $this->attachmentCopy((int) $model['attachments_count']);
         }
         if (is_string($model['note']) && trim($model['note']) !== '') {
             $lines[] = '';
