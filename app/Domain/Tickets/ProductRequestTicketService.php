@@ -289,16 +289,6 @@ final class ProductRequestTicketService
                     [],
                     $ticket
                 );
-            } elseif ($event === 'PARTIDA_RECHAZADA') {
-                $eventNotifications[] = $this->notify(
-                    $event,
-                    $ticketId,
-                    $partidaId,
-                    $usuarioId,
-                    $actorEmail,
-                    [],
-                    $ticket
-                );
             }
             $ticket['notifications'] = $eventNotifications;
 

@@ -230,10 +230,18 @@ final class ProductTicketEmailTemplateRenderer
                 'section' => 'PARTIDA RECHAZADA',
             ],
             'TICKET_RESUELTO_TOTAL' => [
-                'title' => 'Ticket resuelto',
-                'status_label' => 'RESUELTO',
+                'title' => ($payload->ticket['estado'] ?? null) === 'APROBADO'
+                    ? 'Ticket aprobado'
+                    : (($payload->ticket['estado'] ?? null) === 'RECHAZADO' ? 'Ticket rechazado' : 'Ticket resuelto'),
+                'status_label' => ($payload->ticket['estado'] ?? null) === 'APROBADO'
+                    ? 'APROBADO'
+                    : (($payload->ticket['estado'] ?? null) === 'RECHAZADO' ? 'RECHAZADO' : 'RESUELTO'),
                 'status_tone' => 'success',
-                'summary' => 'El ticket fue revisado completamente y concluyó su proceso de revisión.',
+                'summary' => ($payload->ticket['estado'] ?? null) === 'APROBADO'
+                    ? 'Todas las partidas del ticket fueron aprobadas.'
+                    : (($payload->ticket['estado'] ?? null) === 'RECHAZADO'
+                        ? 'Todas las partidas del ticket fueron rechazadas.'
+                        : 'El ticket fue revisado completamente y concluyó su proceso de revisión.'),
                 'section' => 'RESULTADO DEL TICKET',
             ],
             'TICKET_RESUELTO_PARCIAL' => [
@@ -446,7 +454,11 @@ final class ProductTicketEmailTemplateRenderer
             'TICKET_CREADO' => '[R-ERP] Ticket ' . $folio . ' creado',
             'PARTIDA_APROBADA' => '[R-ERP] Ticket ' . $folio . ': partida ' . $number . ' aprobada',
             'PARTIDA_RECHAZADA' => '[R-ERP] Ticket ' . $folio . ': partida ' . $number . ' rechazada',
-            'TICKET_RESUELTO_TOTAL' => '[R-ERP] Ticket ' . $folio . ' resuelto',
+            'TICKET_RESUELTO_TOTAL' => match ((string) ($payload->ticket['estado'] ?? '')) {
+                'APROBADO' => '[R-ERP] Ticket ' . $folio . ' aprobado',
+                'RECHAZADO' => '[R-ERP] Ticket ' . $folio . ' rechazado',
+                default => '[R-ERP] Ticket ' . $folio . ' resuelto',
+            },
             'TICKET_RESUELTO_PARCIAL' => '[R-ERP] Ticket ' . $folio . ' resuelto parcialmente',
             'TICKET_CANCELADO' => '[R-ERP] Ticket ' . $folio . ' cancelado',
             'COMENTARIO_AGREGADO' => '[R-ERP] Ticket ' . $folio . ': comentario nuevo',

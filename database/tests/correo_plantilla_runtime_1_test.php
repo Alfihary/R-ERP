@@ -97,7 +97,7 @@ return static function (): array {
         'TICKET_CREADO' => '[R-ERP] Ticket QA-900001 creado',
         'PARTIDA_APROBADA' => '[R-ERP] Ticket QA-900001: partida 1 aprobada',
         'PARTIDA_RECHAZADA' => '[R-ERP] Ticket QA-900001: partida 2 rechazada',
-        'TICKET_RESUELTO_TOTAL' => '[R-ERP] Ticket QA-900001 resuelto',
+        'TICKET_RESUELTO_TOTAL' => '[R-ERP] Ticket QA-900001 aprobado',
         'TICKET_RESUELTO_PARCIAL' => '[R-ERP] Ticket QA-900001 resuelto parcialmente',
         'TICKET_CANCELADO' => '[R-ERP] Ticket QA-900001 cancelado',
     ];

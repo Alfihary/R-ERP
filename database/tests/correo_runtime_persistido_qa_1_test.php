@@ -345,7 +345,7 @@ return new class implements DatabaseTest {
             'TICKET_CREADO' => ['ticket_created', '[R-ERP] Ticket ' . self::CORE_FOLIO . ' creado', 'Ticket creado', 'EN REVISIÓN'],
             'PARTIDA_APROBADA' => ['line_approved', '[R-ERP] Ticket ' . self::CORE_FOLIO . ': partida 1 aprobada', 'Partida aprobada', 'APROBADA'],
             'PARTIDA_RECHAZADA' => ['line_rejected', '[R-ERP] Ticket ' . self::CORE_FOLIO . ': partida 2 rechazada', 'Partida rechazada', 'RECHAZADA'],
-            'TICKET_RESUELTO_TOTAL' => ['ticket_resolved', '[R-ERP] Ticket ' . self::CORE_FOLIO . ' resuelto', 'Ticket resuelto', 'RESUELTO'],
+            'TICKET_RESUELTO_TOTAL' => ['ticket_resolved', '[R-ERP] Ticket ' . self::CORE_FOLIO . ' aprobado', 'Ticket aprobado', 'APROBADO'],
             'TICKET_RESUELTO_PARCIAL' => ['ticket_resolved', '[R-ERP] Ticket ' . self::CORE_FOLIO . ' resuelto parcialmente', 'Ticket resuelto parcialmente', 'RESUELTO PARCIALMENTE'],
             'TICKET_CANCELADO' => ['ticket_cancelled', '[R-ERP] Ticket ' . self::CORE_FOLIO . ' cancelado', 'Ticket cancelado', 'CANCELADO'],
         ];

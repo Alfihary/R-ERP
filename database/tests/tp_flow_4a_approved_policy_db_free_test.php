@@ -40,7 +40,7 @@ $assert(str_contains($mailConfigSource, "'ADJUNTO_CARGADO'"), 'Attachment notifi
 $assert(str_contains($serviceSource, 'No se pueden agregar comentarios a un ticket cancelado.'), 'Cancelled comment guard is missing.');
 $assert(str_contains($serviceSource, "'COMENTARIO_AGREGADO'"), 'Comment notification is not wired.');
 $assert(str_contains($serviceSource, "'ADJUNTO_CARGADO'"), 'Attachment notification is not wired.');
-$assert(str_contains($serviceSource, "elseif (\$event === 'PARTIDA_RECHAZADA')"), 'Non-final rejection notification is missing.');
+$assert(!str_contains($serviceSource, "elseif (\$event === 'PARTIDA_RECHAZADA')"), 'Intermediate rejection must not enqueue an individual notification.');
 $assert(str_contains($serviceSource, '$eventNotifications = [];'), 'Final resolution notification consolidation is missing.');
 $assert(str_contains($notificationSource, 'array $activity = []'), 'Activity payload contract is missing.');
 $assert(str_contains($outboxSource, ':ocurrencia:'), 'Activity occurrence dedupe is missing.');

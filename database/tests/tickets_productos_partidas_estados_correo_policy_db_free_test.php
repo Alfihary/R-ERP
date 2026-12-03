@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+$base = dirname(__DIR__, 2);
+
+spl_autoload_register(static function (string $class) use ($base): void {
+    if (!str_starts_with($class, 'App\\')) {
+        return;
+    }
+
+    $path = $base . '/app/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+    if (is_file($path)) {
+        require_once $path;
+    }
+});
+
+$assert = static function (bool $condition, string $message): void {
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+};
+
+$serviceSource = file_get_contents($base . '/app/Domain/Tickets/ProductRequestTicketService.php') ?: '';
+$renderer = new App\Domain\Mail\ProductTicketEmailTemplateRenderer();
+$builder = new App\Domain\Mail\ProductTicketEmailTemplatePayloadBuilder('http://localhost', 'UTC', true);
+
+$ticket = static function (string $state): array {
+    return [
+        'id' => 901,
+        'folio' => 'BO-000901',
+        'estado' => $state,
+        'created_at' => '2026-12-03 12:00:00',
+        'cancelado_at' => null,
+        'empresa_nombre' => 'Empresa QA',
+        'almacen_nombre' => 'Almacén QA',
+        'observaciones_generales' => 'Prueba',
+        'partidas_aprobadas' => 1,
+        'partidas_rechazadas' => 1,
+        'total_partidas' => 2,
+        'motivo_cancelacion' => null,
+        'cancelado_por_username' => null,
+        'solicitante_username' => 'solicitante',
+        'solicitante_nombre' => 'Jesus',
+        'solicitante_apellido_paterno' => 'Guevara',
+    ];
+};
+
+$line = static function (int $number, string $status): array {
+    return [
+        'partida_id' => $number,
+        'numero_partida' => $number,
+        'descripcion' => 'Producto QA ' . $number,
+        'modelo' => 'QA-MOD-' . $number,
+        'marca_texto' => 'Marca QA',
+        'proveedor_texto' => 'Proveedor QA',
+        'clave_sat_codigo' => '43211731',
+        'clave_sat_descripcion' => 'Analizador de datos',
+        'unidad_sat_codigo' => 'H87',
+        'unidad_sat_nombre' => 'Pieza',
+        'moneda_codigo' => 'MXN',
+        'moneda_nombre' => 'Peso mexicano',
+        'costo_sugerido' => '324.00',
+        'peso' => '1.23',
+        'lleva_serie' => 0,
+        'observaciones' => null,
+        'estado' => $status,
+        'item_status' => $status,
+        'motivo_rechazo' => $status === 'RECHAZADA' ? 'Motivo QA' : null,
+        'comentario_resolucion' => null,
+        'respuesta_autorizacion' => null,
+        'resuelto_at' => '2026-12-03 12:01:00',
+    ];
+};
+
+$approved = $renderer->render(
+    'TICKET_RESUELTO_TOTAL',
+    $builder->build('TICKET_RESUELTO_TOTAL', $ticket('APROBADO'), [$line(1, 'APROBADA'), $line(2, 'APROBADA')], 0)
+);
+$rejected = $renderer->render(
+    'TICKET_RESUELTO_TOTAL',
+    $builder->build('TICKET_RESUELTO_TOTAL', $ticket('RECHAZADO'), [$line(1, 'RECHAZADA'), $line(2, 'RECHAZADA')], 0)
+);
+$partial = $renderer->render(
+    'TICKET_RESUELTO_PARCIAL',
+    $builder->build('TICKET_RESUELTO_PARCIAL', $ticket('RESUELTO_PARCIAL'), [$line(1, 'APROBADA'), $line(2, 'RECHAZADA')], 0)
+);
+
+$assert(str_contains($serviceSource, "'TICKET_RESUELTO_PARCIAL'"), 'Partial aggregate notification is missing.');
+$assert(str_contains($serviceSource, "'TICKET_RESUELTO_TOTAL'"), 'Total aggregate notification is missing.');
+$assert(!str_contains($serviceSource, "elseif (\$event === 'PARTIDA_RECHAZADA')"), 'Intermediate rejection notification is still wired.');
+$assert($approved->subject === '[R-ERP] Ticket BO-000901 aprobado', 'Approved subject is invalid.');
+$assert($rejected->subject === '[R-ERP] Ticket BO-000901 rechazado', 'Rejected subject is invalid.');
+$assert($partial->subject === '[R-ERP] Ticket BO-000901 resuelto parcialmente', 'Partial subject is invalid.');
+
+echo "PASS tickets_productos_partidas_estados_correo_policy_db_free\n";
