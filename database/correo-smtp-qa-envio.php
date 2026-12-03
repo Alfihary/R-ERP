@@ -210,7 +210,11 @@ try {
     $relations = $ticketId > 0 ? $qa->relationCounts($ticketId) : [];
     $fixturePhase = $ticketId > 0 ? $qa->fixturePhaseForTicket($ticketId) : null;
     $fixtureMetadata = $ticketId > 0 ? $qa->fixtureMetadataForTicket($ticketId) : [];
-    $isRichFixture = $fixturePhase === SmtpQaFixtureIntentService::RICH_PHASE;
+    $isRichFixture = in_array($fixturePhase, [
+        SmtpQaFixtureIntentService::RICH_PHASE,
+        SmtpQaFixtureIntentService::RICH_ATTACHMENT_PHASE,
+    ], true);
+    $isRichAttachmentFixture = $fixturePhase === SmtpQaFixtureIntentService::RICH_ATTACHMENT_PHASE;
     if ($isRichFixture && $recipient !== QaMailContext::RICH_RECIPIENT) {
         throw new SmtpQaSendRefused('SMTP QA rich fixture recipient is not authorized.');
     }
@@ -219,7 +223,10 @@ try {
         if (
             !SmtpQaFixtureIntentService::isValidRichRunId($requestedRunId)
             || ($fixtureMetadata['run_id'] ?? null) !== $requestedRunId
-            || ($fixtureMetadata['contract_version'] ?? null) !== SmtpQaFixtureIntentService::RICH_CONTRACT_VERSION
+            || ($fixtureMetadata['contract_version'] ?? null) !== ($isRichAttachmentFixture
+                ? SmtpQaFixtureIntentService::RICH_ATTACHMENT_CONTRACT_VERSION
+                : SmtpQaFixtureIntentService::RICH_CONTRACT_VERSION)
+            || ($isRichAttachmentFixture && ($fixtureMetadata['variant'] ?? null) !== SmtpQaFixtureIntentService::RICH_ATTACHMENT_VARIANT)
         ) {
             throw new SmtpQaSendRefused('SMTP QA rich fixture run_id or contract version does not match the selected outbox.');
         }
@@ -261,7 +268,7 @@ try {
         || ($row['ultimo_intento_at'] ?? null) !== null
         || ($row['enviado_at'] ?? null) !== null
         || (int) ($relations['lines'] ?? -1) !== ($isRichFixture ? 1 : 0)
-        || (int) ($relations['attachments'] ?? -1) !== 0
+        || (int) ($relations['attachments'] ?? -1) !== ($isRichAttachmentFixture ? 1 : 0)
         || (int) ($relations['comments'] ?? -1) !== 0
         || $envelope['to'] !== [$recipient]
         || $envelope['cc'] !== []
@@ -277,6 +284,12 @@ try {
         || ($isRichFixture && str_contains((string) ($row['html'] ?? ''), '/tickets/productos/' . $ticketId))
         || ($isRichFixture && str_contains((string) ($row['html'] ?? ''), '324.000000'))
         || ($isRichFixture && str_contains((string) ($row['html'] ?? ''), '1.230000'))
+        || ($isRichAttachmentFixture && !str_contains(
+            (string) ($row['html'] ?? ''),
+            'Este ticket tiene 1 archivo de soporte. Consulta el ticket para revisarlo.'
+        ))
+        || ($isRichAttachmentFixture && str_contains((string) ($row['html'] ?? ''), 'archivo(s)'))
+        || ($isRichAttachmentFixture && str_contains((string) ($row['html'] ?? ''), 'archivos de soporte'))
     ) {
         throw new SmtpQaSendRefused('SMTP QA outbox or ticket precheck failed.');
     }

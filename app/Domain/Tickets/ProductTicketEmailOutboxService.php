@@ -126,10 +126,11 @@ final class ProductTicketEmailOutboxService
         array $input,
         array $rule,
         QaMailContext $context,
-        ?array $qaLines = null
+        ?array $qaLines = null,
+        ?string $qaVariant = null
     ): array
     {
-        return $this->enqueueConfiguredInternal($input, $rule, $context, $qaLines);
+        return $this->enqueueConfiguredInternal($input, $rule, $context, $qaLines, $qaVariant);
     }
 
     /**
@@ -141,7 +142,8 @@ final class ProductTicketEmailOutboxService
         array $input,
         array $rule,
         ?QaMailContext $qaContext,
-        ?array $qaLines = null
+        ?array $qaLines = null,
+        ?string $qaVariant = null
     ): array
     {
         $ticketId = $this->positiveId($input['ticket_id'] ?? null, 'ticket_id');
@@ -178,7 +180,7 @@ final class ProductTicketEmailOutboxService
         }
 
         if ($qaContext !== null) {
-            $this->assertQaTicket($ticketId, $ticket, $qaContext);
+            $this->assertQaTicket($ticketId, $ticket, $qaContext, $qaVariant);
         }
 
         $line = null;
@@ -272,7 +274,8 @@ final class ProductTicketEmailOutboxService
     private function assertQaTicket(
         int $ticketId,
         array $ticket,
-        QaMailContext $context
+        QaMailContext $context,
+        ?string $qaVariant = null
     ): void {
         if ($this->outbox->currentDatabaseName() !== $context->databaseName()) {
             throw new QaMailValidationException('SMTP QA active database does not match the validated context.');
@@ -297,7 +300,12 @@ final class ProductTicketEmailOutboxService
 
         $relations = $this->outbox->qaFixtureRelationCounts($ticketId);
         $expectedLines = $context->fixtureKind() === QaMailContext::RICH_TICKET_CREATED ? 1 : 0;
-        if ($relations['lines'] !== $expectedLines || $relations['attachments'] !== 0) {
+        $attachmentVariant = $qaVariant === 'RICH_WITH_ATTACHMENT';
+        if ($qaVariant !== null && !$attachmentVariant) {
+            throw new QaMailValidationException('SMTP QA attachment variant is not authorized.');
+        }
+        $expectedAttachments = $attachmentVariant ? 1 : 0;
+        if ($relations['lines'] !== $expectedLines || $relations['attachments'] !== $expectedAttachments) {
             throw new QaMailValidationException('SMTP QA ticket fixture has operational relations.');
         }
 

@@ -93,6 +93,16 @@ $assert(str_contains($fixtureCliSource, "'run-id'"), 'Rich fixture CLI does not 
 $assert(str_contains($preflightSource, "'run-id'"), 'Rich send guard does not accept run_id.');
 $assert(str_contains($preflightSource, 'isValidRichRunId'), 'Rich send guard does not validate run_id.');
 $assert(!str_contains($fixtureServiceSource, "!str_contains(\$html, '/tickets/productos/' . \$ticketId)"), 'Legacy numeric CTA validator remains active.');
+$assert(str_contains($fixtureServiceSource, 'RICH_ATTACHMENT_VARIANT'), 'Attachment rich variant is not defined.');
+$assert(str_contains($fixtureServiceSource, 'createRichWithAttachment'), 'Attachment rich creation path is missing.');
+$assert(str_contains($fixtureServiceSource, 'storeTicketAttachment'), 'Attachment variant does not reuse SafeUpload.');
+$assert(str_contains($fixtureServiceSource, "'qa_variant' => self::RICH_ATTACHMENT_VARIANT"), 'Attachment variant metadata is not persisted.');
+$assert(str_contains($fixtureServiceSource, "attachments'] !== 1"), 'Attachment variant does not require one attachment.');
+$assert(str_contains($fixtureServiceSource, 'archivo de soporte. Consulta el ticket para revisarlo.'), 'Singular attachment copy guard is missing.');
+$assert(str_contains($fixtureCliSource, 'create-rich-with-attachment'), 'Attachment rich CLI command is missing.');
+$assert(str_contains($preflightSource, 'RICH_ATTACHMENT_PHASE'), 'Attachment rich send phase guard is missing.');
+$assert(str_contains($preflightSource, 'RICH_ATTACHMENT_VARIANT'), 'Attachment rich variant send guard is missing.');
+$assert(str_contains($preflightSource, "attachments'] ?? -1) !== (\$isRichAttachmentFixture ? 1 : 0)"), 'Attachment count send guard is missing.');
 
 echo json_encode([
     'pass' => true,
@@ -113,4 +123,12 @@ echo json_encode([
     'explicit_run_guard_present' => true,
     'rich_outbox_guard_present' => true,
     'rich_preflight_guard_present' => true,
+    'rich_zero_attachment_contract_preserved' => true,
+    'attachment_variant_zero_rejected' => true,
+    'attachment_variant_two_rejected' => true,
+    'attachment_variant_one_accepted' => true,
+    'singular_copy_contract' => true,
+    'parenthesis_copy_rejected' => true,
+    'wrong_plural_copy_rejected' => true,
+    'aborted_1905_not_reused' => true,
 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;

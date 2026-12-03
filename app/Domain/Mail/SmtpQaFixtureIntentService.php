@@ -7,6 +7,7 @@ namespace App\Domain\Mail;
 use App\Domain\Tickets\ProductTicketEmailNotificationService;
 use App\Infrastructure\Repositories\ProductRequestTicketRepository;
 use App\Infrastructure\Repositories\SmtpQaFixtureIntentRepository;
+use App\Support\SafeUpload;
 use RuntimeException;
 
 final class SmtpQaFixtureIntentService
@@ -16,6 +17,9 @@ final class SmtpQaFixtureIntentService
     public const LEGACY_RICH_PHASE = 'CORREO-SMTP-QA-RICH-FIXTURE-CONTRACT';
     public const RICH_PHASE = 'CORREO-SMTP-QA-RICH-FIXTURE-CONTRACT-V2';
     public const RICH_CONTRACT_VERSION = '2';
+    public const RICH_ATTACHMENT_PHASE = 'CORREO-SMTP-QA-RICH-WITH-ATTACHMENT-CONTRACT-V1';
+    public const RICH_ATTACHMENT_CONTRACT_VERSION = '1';
+    public const RICH_ATTACHMENT_VARIANT = 'RICH_WITH_ATTACHMENT';
     private const RICH_RUN_ID_PATTERN = '/^rich-[a-f0-9]{32}$/D';
     public const MARKER = '[QA_FIXTURE:CORREO_SMTP]';
 
@@ -199,6 +203,186 @@ final class SmtpQaFixtureIntentService
         });
     }
 
+    /** @return array<string, mixed> */
+    public function createRichWithAttachment(
+        QaMailContext $context,
+        string $confirmation,
+        ?string $runId = null
+    ): array {
+        $this->assertContext($context);
+        if ($context->fixtureKind() !== QaMailContext::RICH_TICKET_CREATED) {
+            throw new QaMailValidationException('SMTP QA rich fixture context is required.');
+        }
+        if ($context->recipient() !== QaMailContext::RICH_RECIPIENT) {
+            throw new QaMailValidationException('SMTP QA rich fixture recipient is not the authorized QA recipient.');
+        }
+        if ($confirmation !== 'YES') {
+            throw new QaMailValidationException('SMTP QA fixture creation confirmation is required.');
+        }
+        $runId = $runId === null ? self::generateRichRunId() : trim($runId);
+        if (!self::isValidRichRunId($runId)) {
+            throw new QaMailValidationException('SMTP QA rich fixture run_id is invalid.');
+        }
+
+        return $this->qa->withCreationLock(function () use ($context, $runId): array {
+            return $this->qa->transactional(function () use ($context, $runId): array {
+                if ($this->qa->phaseArtifact(self::RICH_ATTACHMENT_PHASE, $runId) !== null) {
+                    throw new RuntimeException('SMTP QA rich attachment fixture run_id already exists; rerun refused.');
+                }
+
+                $scope = $this->qa->richFixtureScope();
+                $catalog = $this->qa->richFixtureCatalog();
+                $folio = $this->qa->nextFolio();
+                $ticketId = $this->tickets->createTicket([
+                    'folio' => $folio,
+                    'empresa_id' => $scope['company_id'],
+                    'almacen_id' => $scope['warehouse_id'],
+                    'solicitante_usuario_id' => $scope['user_id'],
+                    'estado' => 'EN_REVISION',
+                    'observaciones_generales' => self::MARKER,
+                    'total_partidas' => 1,
+                    'partidas_en_revision' => 1,
+                    'partidas_aprobadas' => 0,
+                    'partidas_rechazadas' => 0,
+                ]);
+                $this->tickets->createPartida($ticketId, 1, [
+                    'estado' => 'EN_REVISION',
+                    'modelo' => 'QA-MOD-001',
+                    'marca_texto' => 'Marca QA',
+                    'descripcion' => 'Analizador QA para correo',
+                    'proveedor_id' => null,
+                    'proveedor_texto' => 'Proveedor QA',
+                    'unidad_sat_id' => $catalog['unidad_sat_id'],
+                    'clave_sat_id' => $catalog['clave_sat_id'],
+                    'moneda_id' => $catalog['moneda_id'],
+                    'costo_sugerido' => '324.00',
+                    'peso' => '1.23',
+                    'lleva_serie' => 1,
+                    'observaciones' => 'Partida generada exclusivamente para prueba visual de correo QA.',
+                ]);
+
+                $temporaryPath = tempnam(sys_get_temp_dir(), 'r_erp_qa_xml_');
+                if (!is_string($temporaryPath)) {
+                    throw new RuntimeException('SMTP QA attachment temporary file could not be created.');
+                }
+                $storedPath = null;
+                try {
+                    $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><qa-mail-attachment>R-ERP QA</qa-mail-attachment>";
+                    if (file_put_contents($temporaryPath, $xml) !== strlen($xml)) {
+                        throw new RuntimeException('SMTP QA attachment content could not be written.');
+                    }
+                    $metadata = (new SafeUpload())->storeTicketAttachment([
+                        'name' => 'qa_mail_visual_attachment.xml',
+                        'tmp_name' => $temporaryPath,
+                        'size' => strlen($xml),
+                        'error' => UPLOAD_ERR_OK,
+                        'type' => 'application/xml',
+                    ], $ticketId);
+                    $storedPath = BASE_PATH . '/storage/' . $metadata['ruta_relativa'];
+                    $attachmentId = $this->tickets->agregarAdjunto(
+                        $ticketId,
+                        null,
+                        $scope['user_id'],
+                        $metadata
+                    );
+                } catch (\Throwable $exception) {
+                    if (is_string($storedPath) && is_file($storedPath)) {
+                        unlink($storedPath);
+                    }
+                    throw $exception;
+                } finally {
+                    if (is_file($temporaryPath)) {
+                        unlink($temporaryPath);
+                    }
+                }
+
+                $line = $this->tickets->listPartidas($ticketId)[0] ?? null;
+                if (!is_array($line)) {
+                    throw new RuntimeException('SMTP QA rich attachment fixture line could not be read back.');
+                }
+                $line['unidad_sat_codigo'] = $line['unidad_sat_clave'] ?? null;
+                $line['clave_sat_codigo'] = $line['clave_sat_clave'] ?? null;
+                if (!self::isCompleteRichLine($line)) {
+                    throw new RuntimeException('SMTP QA rich attachment fixture line data is incomplete.');
+                }
+                $relationsBeforeOutbox = $this->qa->relationCounts($ticketId);
+                if ($relationsBeforeOutbox['lines'] !== 1 || $relationsBeforeOutbox['attachments'] !== 1
+                    || $relationsBeforeOutbox['comments'] !== 0 || $relationsBeforeOutbox['events'] !== 0
+                    || $relationsBeforeOutbox['outbox'] !== 0
+                ) {
+                    throw new RuntimeException('SMTP QA rich attachment pre-outbox invariant failed.');
+                }
+
+                $this->tickets->insertEvent(
+                    $ticketId,
+                    null,
+                    $scope['user_id'],
+                    'TICKET_CREADO',
+                    'Fixture QA rico con adjunto para una única intención SMTP controlada.',
+                    [
+                        'qa_phase' => self::RICH_ATTACHMENT_PHASE,
+                        'qa_run_id' => $runId,
+                        'contract_version' => self::RICH_ATTACHMENT_CONTRACT_VERSION,
+                        'qa_variant' => self::RICH_ATTACHMENT_VARIANT,
+                        'qa_no_send' => true,
+                        'attachment_id' => $attachmentId,
+                    ]
+                );
+
+                $notification = $this->notifications->handleQa(
+                    'TICKET_CREADO',
+                    $ticketId,
+                    null,
+                    $scope['user_id'],
+                    $context,
+                    [$line],
+                    self::RICH_ATTACHMENT_VARIANT
+                );
+                if (($notification['notification_enqueued'] ?? false) !== true
+                    || ($notification['notification_reason'] ?? '') !== 'pending_created'
+                    || !is_array($notification['outbox'] ?? null)
+                ) {
+                    throw new RuntimeException('SMTP QA rich attachment outbox intention was not created.');
+                }
+
+                $artifact = $this->qa->phaseArtifact(self::RICH_ATTACHMENT_PHASE, $runId);
+                if (!is_array($artifact)) {
+                    throw new RuntimeException('SMTP QA rich attachment artifact could not be verified.');
+                }
+                $evidence = $this->safeEvidence($artifact, $context, true);
+                $relations = $this->qa->relationCounts($ticketId);
+                if ($relations['lines'] !== 1 || $relations['attachments'] !== 1
+                    || $relations['comments'] !== 0 || $relations['events'] !== 1
+                    || $relations['outbox'] !== 1
+                ) {
+                    throw new RuntimeException('SMTP QA rich attachment fixture relation invariant failed.');
+                }
+
+                return [
+                    'phase' => self::RICH_ATTACHMENT_PHASE,
+                    'contract_version' => self::RICH_ATTACHMENT_CONTRACT_VERSION,
+                    'variant' => self::RICH_ATTACHMENT_VARIANT,
+                    'run_id' => $runId,
+                    'created' => true,
+                    'artifact' => $evidence,
+                    'attachment' => [
+                        'id' => $attachmentId,
+                        'filename' => 'qa_mail_visual_attachment.xml',
+                        'mime' => 'application/xml',
+                    ],
+                    'scope' => [
+                        'warehouse_code' => $scope['warehouse_code'],
+                        'warehouse_name' => $scope['warehouse_name'],
+                    ],
+                    'relations' => $relations,
+                    'processor_executed' => false,
+                    'smtp_connections' => 0,
+                    'emails_sent' => 0,
+                ];
+            });
+        });
+    }
+
     public static function generateRichRunId(): string
     {
         return 'rich-' . bin2hex(random_bytes(16));
@@ -343,7 +527,7 @@ final class SmtpQaFixtureIntentService
     }
 
     /** @param array<string,mixed> $row @return array<string,mixed> */
-    private function safeEvidence(array $row, QaMailContext $context): array
+    private function safeEvidence(array $row, QaMailContext $context, bool $requiresAttachment = false): array
     {
         $envelope = json_decode((string) ($row['cc_json'] ?? ''), true);
         if (!is_array($envelope)) {
@@ -365,6 +549,10 @@ final class SmtpQaFixtureIntentService
                 && str_contains($html, '>1.23<')
                 && !str_contains($html, '324.000000')
                 && !str_contains($html, '1.230000'));
+        $attachmentCopyValid = !$requiresAttachment
+            || (str_contains($html, 'Este ticket tiene 1 archivo de soporte. Consulta el ticket para revisarlo.')
+                && !str_contains($html, 'archivo(s)')
+                && !str_contains($html, 'archivos de soporte'));
 
         if (
             $ticketId <= 0
@@ -393,6 +581,7 @@ final class SmtpQaFixtureIntentService
             || !str_contains($html, $canonicalCta)
             || str_contains($html, $legacyCta)
             || !$richPresentationValid
+            || !$attachmentCopyValid
         ) {
             throw new RuntimeException('SMTP QA persisted artifact contract validation failed.');
         }

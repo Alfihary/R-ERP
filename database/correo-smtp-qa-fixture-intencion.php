@@ -27,15 +27,15 @@ define('BASE_PATH', dirname(__DIR__));
 
 try {
     $command = $argv[1] ?? '';
-    if (!in_array($command, ['audit', 'db:test', 'create', 'create-isolated', 'create-rich'], true)) {
+    if (!in_array($command, ['audit', 'db:test', 'create', 'create-isolated', 'create-rich', 'create-rich-with-attachment'], true)) {
         throw new RuntimeException('Unknown CORREO-SMTP-QA-FIXTURE-INTENCION-1 command.');
     }
 
     $allowed = ['database', 'confirm-database', 'confirm-event', 'confirm-no-send'];
-    if (in_array($command, ['create', 'create-isolated', 'create-rich'], true)) {
+    if (in_array($command, ['create', 'create-isolated', 'create-rich', 'create-rich-with-attachment'], true)) {
         $allowed[] = 'confirm-create-qa-fixture';
     }
-    if ($command === 'create-rich') {
+    if (in_array($command, ['create-rich', 'create-rich-with-attachment'], true)) {
         $allowed[] = 'run-id';
     }
     $options = [];
@@ -83,7 +83,7 @@ try {
         (string) ($readIdentity['database_name'] ?? ''),
         trim((string) ($options['confirm-event'] ?? '')),
         (string) ($options['confirm-no-send'] ?? ''),
-        $command === 'create-rich'
+        in_array($command, ['create-rich', 'create-rich-with-attachment'], true)
             ? QaMailContext::RICH_TICKET_CREATED
             : QaMailContext::BASIC_TICKET_CREATED
     );
@@ -124,6 +124,12 @@ try {
     } else {
         if ($command === 'create-rich') {
             $result = $service->createRich(
+                $context,
+                (string) ($options['confirm-create-qa-fixture'] ?? ''),
+                isset($options['run-id']) ? (string) $options['run-id'] : null
+            );
+        } elseif ($command === 'create-rich-with-attachment') {
+            $result = $service->createRichWithAttachment(
                 $context,
                 (string) ($options['confirm-create-qa-fixture'] ?? ''),
                 isset($options['run-id']) ? (string) $options['run-id'] : null

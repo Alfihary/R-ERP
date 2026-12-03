@@ -146,13 +146,14 @@ final class SmtpQaFixtureIntentRepository
         return is_string($phase) && $phase !== '' ? $phase : null;
     }
 
-    /** @return array{phase:?string,run_id:?string,contract_version:?string} */
+    /** @return array{phase:?string,run_id:?string,contract_version:?string,variant:?string} */
     public function fixtureMetadataForTicket(int $ticketId): array
     {
         $statement = $this->pdo()->prepare(
             "SELECT JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_phase')) AS phase,
                     JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_run_id')) AS run_id,
-                    JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.contract_version')) AS contract_version
+                    JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.contract_version')) AS contract_version,
+                    JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_variant')) AS variant
                FROM tickets_productos_eventos
               WHERE ticket_producto_id = :ticket_id
                 AND JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_phase')) IS NOT NULL
@@ -167,6 +168,9 @@ final class SmtpQaFixtureIntentRepository
             'run_id' => is_array($row) && is_string($row['run_id'] ?? null) ? $row['run_id'] : null,
             'contract_version' => is_array($row) && is_string($row['contract_version'] ?? null)
                 ? $row['contract_version']
+                : null,
+            'variant' => is_array($row) && is_string($row['variant'] ?? null)
+                ? $row['variant']
                 : null,
         ];
     }
