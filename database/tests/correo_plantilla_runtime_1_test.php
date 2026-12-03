@@ -129,6 +129,29 @@ return static function (): array {
 
     $approvedPayload = $builder->build('PARTIDA_APROBADA', $ticket(), [$line(1, 'APROBADA')], 0);
     $createdPayload = $builder->build('TICKET_CREADO', $ticket(), $createdLines, 0);
+    $utf8Payload = $builder->build(
+        'TICKET_CREADO',
+        $ticket([
+            'empresa_nombre' => 'ERP Refrigeración',
+            'almacen_nombre' => 'Almacén de revisión',
+            'observaciones_generales' => '[QA_FIXTURE:CORREO_SMTP]',
+        ]),
+        [],
+        0
+    );
+    $utf8Render = $renderer->render('TICKET_CREADO', $utf8Payload);
+    $configuredBuilder = new ProductTicketEmailTemplatePayloadBuilder(
+        'https://qa.example.test',
+        'America/Mexico_City',
+        false
+    );
+    $configuredPayload = $configuredBuilder->build('TICKET_CREADO', $ticket(), [], 0);
+    $transportSource = file_get_contents(
+        BASE_PATH . '/app/Infrastructure/Mail/PHPMailerMailTransport.php'
+    ) ?: '';
+    $qaGuardSource = file_get_contents(
+        BASE_PATH . '/app/Domain/Mail/SmtpQaFixtureIntentService.php'
+    ) ?: '';
 
     $xssItem = $approvedPayload->items[0];
     $xssItem['description'] = 'A&B <script>alert("x")</script> " \' >';
@@ -241,6 +264,19 @@ return static function (): array {
             && str_contains($renders['PARTIDA_APROBADA']->htmlBody, '>Resultado<')
             && str_contains($renders['PARTIDA_APROBADA']->htmlBody, 'Partida 1'),
         'utf8_output' => preg_match('//u', $allHtml . $allText) === 1,
+        'utf8_accents_rendered' => preg_match('//u', $utf8Render->htmlBody . $utf8Render->textBody) === 1
+            && str_contains($utf8Render->htmlBody, 'ERP Refrigeración')
+            && str_contains($utf8Render->htmlBody, 'Almacén de revisión')
+            && str_contains($utf8Render->textBody, 'Refrigeración')
+            && str_contains($utf8Render->textBody, 'revisión'),
+        'qa_marker_not_rendered' => !str_contains($utf8Render->htmlBody, '[QA_FIXTURE:CORREO_SMTP]')
+            && !str_contains($utf8Render->textBody, '[QA_FIXTURE:CORREO_SMTP]'),
+        'qa_marker_guard_preserved' => str_contains($qaGuardSource, "public const MARKER = '[QA_FIXTURE:CORREO_SMTP]'")
+            && str_contains($qaGuardSource, 'observaciones_generales'),
+        'transport_utf8_configured' => str_contains($transportSource, 'PHPMailer::CHARSET_UTF8')
+            && str_contains($transportSource, 'PHPMailer::ENCODING_BASE64'),
+        'configured_cta_used' => $configuredPayload->ctaUrl === 'https://qa.example.test/tickets/productos/901',
+        'folio_wrap_prevented' => str_contains($utf8Render->htmlBody, 'white-space:nowrap;word-break:normal;overflow-wrap:normal'),
         'description_xss_escaped_once' => str_contains($xssRender->htmlBody, 'A&amp;B &lt;script&gt;') && !str_contains($xssRender->htmlBody, '<script>alert'),
         'reason_xss_escaped' => str_contains($reasonRender->htmlBody, '&lt;script&gt;motivo&lt;/script&gt;'),
         'response_xss_escaped' => str_contains($xssRender->htmlBody, '&lt;img src=x onerror=alert(1)&gt;'),

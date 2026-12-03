@@ -344,6 +344,9 @@ final class ProductTicketEmailTemplateRenderer
         if ($note === null && $payload->event === 'TICKET_CANCELADO') {
             $note = $payload->ticket['motivo_cancelacion'] ?? null;
         }
+        if ($note === '[QA_FIXTURE:CORREO_SMTP]') {
+            $note = null;
+        }
 
         return $eventContent + [
             'event' => $payload->event,
@@ -449,7 +452,7 @@ final class ProductTicketEmailTemplateRenderer
             . '<table class="mail-shell" role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#FFFFFF;border:1px solid #CBD7E6;border-radius:14px;overflow:hidden;table-layout:fixed">'
             . '<tr><td style="' . $headerBackground . '"><table role="presentation" width="100%"><tr>'
             . '<td class="head-cell" width="60%" style="padding:' . $headerLeftPadding . ';color:#FFFFFF;vertical-align:top"><p style="' . $headerBrandMargin . ';font-size:12px;letter-spacing:1px;font-weight:bold;opacity:.9">' . $brandMarkup . '</p><h1 style="margin:0 0 8px;font-size:29px;line-height:1.15">' . $this->escape($model['title']) . '</h1><p style="margin:0;color:#E7F3FF;line-height:1.4">' . $this->escape($model['subtitle']) . '</p></td>'
-            . '<td class="head-cell" width="40%" style="padding:' . $headerFolioPadding . ';color:#FFFFFF;text-align:right;vertical-align:top"><p style="' . $headerFolioMargin . ';font-size:24px;line-height:1.2;font-weight:bold;word-break:break-word">' . $this->escape($model['folio']) . '</p><span style="' . $badgeStyle . '">' . $this->escape($model['status_label']) . '</span></td>'
+            . '<td class="head-cell" width="40%" style="padding:' . $headerFolioPadding . ';color:#FFFFFF;text-align:right;vertical-align:top"><p style="' . $headerFolioMargin . ';font-size:24px;line-height:1.2;font-weight:bold;white-space:nowrap;word-break:normal;overflow-wrap:normal">' . $this->escape($model['folio']) . '</p><span style="' . $badgeStyle . '">' . $this->escape($model['status_label']) . '</span></td>'
             . '</tr></table></td></tr>' . $headerStripe
             . '<tr><td class="mail-pad" style="padding:30px 28px"><h2 style="margin:0 0 12px;font-size:22px;line-height:1.3">' . $this->escape($model['greeting']) . '</h2><p style="margin:0 0 24px;color:#465B74;line-height:1.55">' . $this->escape($model['summary']) . '</p>'
             . '<table role="presentation" width="100%" style="margin:0 0 18px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . $this->escape($model['html_section']) . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'

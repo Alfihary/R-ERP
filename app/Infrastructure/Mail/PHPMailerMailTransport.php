@@ -22,6 +22,8 @@ final class PHPMailerMailTransport implements MailTransport
 
         try {
             $mailer->SMTPDebug = 0;
+            $mailer->CharSet = PHPMailer::CHARSET_UTF8;
+            $mailer->Encoding = PHPMailer::ENCODING_BASE64;
             $mailer->isSMTP();
             $mailer->Host = (string) $account['smtp_host'];
             $mailer->Port = (int) $account['smtp_port'];
