@@ -1008,6 +1008,53 @@ final class ProductRequestTicketRepository
     /**
      * @return array<string, mixed>|null
      */
+    public function findTicketByFolio(
+        string $folio,
+        ?EffectiveScope $scope = null
+    ): ?array
+    {
+        if (
+            !$scope instanceof EffectiveScope
+            || ProductRequestTicketScopePolicy::pairs($scope) === []
+        ) {
+            return null;
+        }
+
+        $params = ['folio' => $folio];
+        $scopePredicate = $this->buildScopePredicate($scope, 'tp', $params);
+        $statement = $this->connection->pdo()->prepare(
+            'SELECT
+                tp.*,
+                e.codigo AS empresa_codigo,
+                e.nombre AS empresa_nombre,
+                a.codigo AS almacen_codigo,
+                a.nombre AS almacen_nombre,
+                u.username AS solicitante_username,
+                NULL AS solicitante_nombre_completo
+             FROM tickets_productos tp
+             LEFT JOIN empresas e
+                ON e.id = tp.empresa_id
+               AND e.eliminado_en IS NULL
+             LEFT JOIN almacenes a
+                ON a.id = tp.almacen_id
+               AND a.eliminado_en IS NULL
+             LEFT JOIN usuarios u
+                ON u.id = tp.solicitante_usuario_id
+               AND u.eliminado_en IS NULL
+             WHERE tp.folio = :folio
+               AND tp.deleted_at IS NULL
+               AND ' . $scopePredicate . '
+             LIMIT 1'
+        );
+        $statement->execute($params);
+        $row = $statement->fetch();
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
     public function findTicketByIdForUpdate(
         int $ticketId,
         ?EffectiveScope $scope = null

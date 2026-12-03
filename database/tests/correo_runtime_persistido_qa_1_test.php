@@ -394,7 +394,7 @@ return new class implements DatabaseTest {
                 && str_contains($htmlBody, 'ERP REFRIGERACIÓN')
                 && str_contains($htmlBody, 'Ver ticket')
                 && str_contains($htmlBody, 'Correo automático');
-            $expectedUrl = self::CTA_BASE . '/tickets/productos/' . $fixture['ticket_id'];
+            $expectedUrl = self::CTA_BASE . '/tickets/productos/folio/' . $fixture['core_folio'];
             $cta = $cta && str_contains($htmlBody, 'href="' . $expectedUrl . '"')
                 && str_contains($textBody, $expectedUrl);
             $partId = in_array($event, ['PARTIDA_APROBADA', 'PARTIDA_RECHAZADA'], true)
@@ -501,7 +501,7 @@ return new class implements DatabaseTest {
     {
         $html = (string) $row['html'];
         $text = (string) $row['text'];
-        $url = self::CTA_BASE . '/tickets/productos/' . $fixture['long_ticket_id'];
+        $url = self::CTA_BASE . '/tickets/productos/folio/' . $fixture['long_folio'];
 
         return [
             'persisted' => (string) $row['evento'] === 'TICKET_RESUELTO_TOTAL'

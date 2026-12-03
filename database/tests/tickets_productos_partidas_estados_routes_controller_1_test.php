@@ -113,6 +113,7 @@ return new class implements DatabaseTest {
                 'GET /tickets/productos',
                 'GET /tickets/productos/crear',
                 'POST /tickets/productos',
+                'GET /tickets/productos/folio/{folio}',
                 'GET /tickets/productos/{id}',
                 'POST /tickets/productos/{id}/partidas/{partidaId}/aprobar',
                 'POST /tickets/productos/{id}/partidas/{partidaId}/rechazar',
@@ -140,6 +141,7 @@ return new class implements DatabaseTest {
             'routes_declared' => $this->containsAll($routes, [
                 '/tickets/productos',
                 '/tickets/productos/crear',
+                '/tickets/productos/folio/{folio}',
                 '/tickets/productos/{id}',
                 '/tickets/productos/{id}/partidas/{partidaId}/aprobar',
                 '/tickets/productos/{id}/partidas/{partidaId}/rechazar',
@@ -163,6 +165,7 @@ return new class implements DatabaseTest {
                 'function create(',
                 'function store(',
                 'function show(',
+                'function showByFolio(',
                 'function approveLine(',
                 'function rejectLine(',
                 'function cancel(',
@@ -261,7 +264,8 @@ return new class implements DatabaseTest {
         ]));
         $ticket = $this->latestTicket($fixture['admin_user_id']);
         $parts = $this->partidas((int) $ticket['id']);
-        $show = $router->dispatch(new Request('GET', '/tickets/productos/' . $ticket['id']));
+        $legacyShow = $router->dispatch(new Request('GET', '/tickets/productos/' . $ticket['id']));
+        $show = $router->dispatch(new Request('GET', '/tickets/productos/folio/' . $ticket['folio']));
         $approveWithoutCsrf = $router->dispatch(new Request(
             'POST',
             '/tickets/productos/' . $ticket['id'] . '/partidas/' . $parts[0]['id'] . '/aprobar'
@@ -324,6 +328,7 @@ return new class implements DatabaseTest {
                 && str_contains($show->body(), 'EN_REVISION')
                 && str_contains($show->body(), 'Partida para aprobar')
                 && !str_contains($show->body(), 'storage/uploads'),
+            'legacy_id_redirects_to_folio' => $legacyShow->status() === 302,
             'approve_line_requires_csrf' => $approveWithoutCsrf->status() === 419,
             'approve_line_works' =>
                 $approve->status() === 302
@@ -481,6 +486,7 @@ return new class implements DatabaseTest {
         $router->get('/tickets/productos', static fn (Request $request) => $controller->index($request), $productTicketMiddleware('tickets_productos.ver'));
         $router->get('/tickets/productos/crear', static fn (Request $request) => $controller->create($request), $productTicketMiddleware('tickets_productos.crear'));
         $router->post('/tickets/productos', static fn (Request $request) => $controller->store($request), $productTicketMiddleware('tickets_productos.crear'));
+        $router->get('/tickets/productos/folio/{folio}', static fn (Request $request, array $params) => $controller->showByFolio($request, $params), $productTicketMiddleware('tickets_productos.ver'));
         $router->get('/tickets/productos/{id}', static fn (Request $request, array $params) => $controller->show($request, $params), $productTicketMiddleware('tickets_productos.ver'));
         $router->post('/tickets/productos/{id}/partidas/{partidaId}/aprobar', static fn (Request $request, array $params) => $controller->approveLine($request, $params), $productTicketMiddleware('tickets_productos.resolver'));
         $router->post('/tickets/productos/{id}/partidas/{partidaId}/rechazar', static fn (Request $request, array $params) => $controller->rejectLine($request, $params), $productTicketMiddleware('tickets_productos.resolver'));

@@ -571,6 +571,12 @@ return static function (
         $productTicketMiddleware('tickets_productos.crear')
     );
     $router->get(
+        '/tickets/productos/folio/{folio}',
+        static fn (Request $request, array $params): Response =>
+            $productRequestTicketController->showByFolio($request, $params),
+        $productTicketMiddleware('tickets_productos.ver')
+    );
+    $router->get(
         '/tickets/productos/{id}',
         static fn (Request $request, array $params): Response =>
             $productRequestTicketController->show($request, $params),

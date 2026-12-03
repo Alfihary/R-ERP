@@ -323,7 +323,7 @@ foreach ($tickets as $ticket) {
                                     </td>
                                     <td data-label="Detalle">
                                         <?php if ($canView): ?>
-                                            <a class="button button--sm button--secondary ticket-products__detail-link" href="/tickets/productos/<?= e((string) ($ticket['id'] ?? '')) ?>">
+                                            <a class="button button--sm button--secondary ticket-products__detail-link" href="/tickets/productos/folio/<?= e(rawurlencode((string) ($ticket['folio'] ?? ''))) ?>">
                                                 Ver detalle
                                             </a>
                                         <?php else: ?>
@@ -347,7 +347,7 @@ foreach ($tickets as $ticket) {
                         ?>
                         <article class="ticket-products__mobile-card">
                             <header class="ticket-products__mobile-card-header">
-                                <a class="ticket-products__mobile-folio" href="/tickets/productos/<?= e((string) ($ticket['id'] ?? '')) ?>">
+                                <a class="ticket-products__mobile-folio" href="/tickets/productos/folio/<?= e(rawurlencode((string) ($ticket['folio'] ?? ''))) ?>">
                                     <?= e($ticket['folio'] ?? '') ?>
                                 </a>
                                 <span class="badge ticket-products__badge ticket-products__mobile-status ticket-products__badge--<?= e(strtolower($row['status'])) ?>">
@@ -379,7 +379,7 @@ foreach ($tickets as $ticket) {
                             </div>
 
                             <?php if ($canView): ?>
-                                <a class="button button--sm button--secondary ticket-products__mobile-detail" href="/tickets/productos/<?= e((string) ($ticket['id'] ?? '')) ?>">
+                                <a class="button button--sm button--secondary ticket-products__mobile-detail" href="/tickets/productos/folio/<?= e(rawurlencode((string) ($ticket['folio'] ?? ''))) ?>">
                                     Ver detalle
                                 </a>
                             <?php else: ?>

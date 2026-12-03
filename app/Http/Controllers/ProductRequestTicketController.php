@@ -81,7 +81,7 @@ final class ProductRequestTicketController
             return $this->validationResponse($exception, $request);
         }
 
-        return Response::redirect('/tickets/productos/' . (int) $ticket['id']);
+        return $this->ticketRedirect($ticket);
     }
 
     /**
@@ -91,6 +91,23 @@ final class ProductRequestTicketController
     {
         $ticket = $this->tickets->obtenerTicket(
             $this->id($params['id'] ?? null),
+            $this->effectiveScope()
+        );
+
+        if ($ticket === null) {
+            return $this->notFound();
+        }
+
+        return $this->ticketRedirect($ticket);
+    }
+
+    /**
+     * @param array<string, string> $params
+     */
+    public function showByFolio(Request $request, array $params): Response
+    {
+        $ticket = $this->tickets->obtenerTicketPorFolio(
+            (string) ($params['folio'] ?? ''),
             $this->effectiveScope()
         );
 
@@ -111,7 +128,7 @@ final class ProductRequestTicketController
     public function approveLine(Request $request, array $params): Response
     {
         try {
-            $this->writeTickets()->resolverPartida(
+            $ticket = $this->writeTickets()->resolverPartida(
                 $this->id($params['id'] ?? null),
                 $this->id($params['partidaId'] ?? null),
                 'APROBAR',
@@ -130,7 +147,7 @@ final class ProductRequestTicketController
             return $this->actionValidationResponse($exception, $params);
         }
 
-        return Response::redirect('/tickets/productos/' . $this->id($params['id'] ?? null));
+        return $this->ticketRedirect($ticket);
     }
 
     /**
@@ -139,7 +156,7 @@ final class ProductRequestTicketController
     public function rejectLine(Request $request, array $params): Response
     {
         try {
-            $this->writeTickets()->resolverPartida(
+            $ticket = $this->writeTickets()->resolverPartida(
                 $this->id($params['id'] ?? null),
                 $this->id($params['partidaId'] ?? null),
                 'RECHAZAR',
@@ -155,7 +172,7 @@ final class ProductRequestTicketController
             return $this->actionValidationResponse($exception, $params);
         }
 
-        return Response::redirect('/tickets/productos/' . $this->id($params['id'] ?? null));
+        return $this->ticketRedirect($ticket);
     }
 
     /**
@@ -165,7 +182,7 @@ final class ProductRequestTicketController
     {
         try {
             $ticketId = $this->id($params['id'] ?? null);
-            $this->writeTickets()->agregarComentario(
+            $ticket = $this->writeTickets()->agregarComentario(
                 $ticketId,
                 $this->optionalId($request->input('partida_id')),
                 (string) $request->input('comentario', ''),
@@ -177,7 +194,7 @@ final class ProductRequestTicketController
             return $this->actionValidationResponse($exception, $params);
         }
 
-        return Response::redirect('/tickets/productos/' . $ticketId);
+        return $this->ticketRedirect($ticket);
     }
 
     /**
@@ -187,7 +204,7 @@ final class ProductRequestTicketController
     {
         try {
             $ticketId = $this->id($params['id'] ?? null);
-            $this->writeTickets()->agregarAdjunto(
+            $ticket = $this->writeTickets()->agregarAdjunto(
                 $ticketId,
                 $this->optionalId($request->input('partida_id')),
                 $this->uploadedFile($request, 'adjunto'),
@@ -199,7 +216,7 @@ final class ProductRequestTicketController
             return $this->actionValidationResponse($exception, $params);
         }
 
-        return Response::redirect('/tickets/productos/' . $ticketId);
+        return $this->ticketRedirect($ticket);
     }
 
     /**
@@ -263,7 +280,7 @@ final class ProductRequestTicketController
     public function cancel(Request $request, array $params): Response
     {
         try {
-            $this->writeTickets()->cancelarTicket(
+            $ticket = $this->writeTickets()->cancelarTicket(
                 $this->id($params['id'] ?? null),
                 (string) $request->input('motivo', ''),
                 $this->userId(),
@@ -274,7 +291,7 @@ final class ProductRequestTicketController
             return $this->actionValidationResponse($exception, $params);
         }
 
-        return Response::redirect('/tickets/productos/' . $this->id($params['id'] ?? null));
+        return $this->ticketRedirect($ticket);
     }
 
     /**
@@ -442,6 +459,22 @@ final class ProductRequestTicketController
     private function notFound(): Response
     {
         return $this->html('<h1>Ticket no encontrado</h1>', 404);
+    }
+
+    /**
+     * @param array<string, mixed> $ticket
+     */
+    private function ticketRedirect(array $ticket): Response
+    {
+        $folio = trim((string) ($ticket['folio'] ?? ''));
+
+        if ($folio === '') {
+            return $this->notFound();
+        }
+
+        return Response::redirect(
+            '/tickets/productos/folio/' . rawurlencode($folio)
+        );
     }
 
     /**

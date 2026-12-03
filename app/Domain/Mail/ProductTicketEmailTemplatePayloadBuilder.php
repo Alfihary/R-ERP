@@ -129,7 +129,8 @@ final readonly class ProductTicketEmailTemplatePayloadBuilder
             $attachmentsCount,
             $totalItems,
             $note,
-            $this->baseUrl . '/tickets/productos/' . $ticketId,
+            $this->baseUrl . '/tickets/productos/folio/'
+                . rawurlencode((string) $ticket['folio']),
             $this->dateTimeZone->getName()
         );
     }

@@ -700,6 +700,33 @@ final class ProductRequestTicketService
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    public function obtenerTicketPorFolio(
+        string $folio,
+        ?EffectiveScope $scope = null
+    ): ?array
+    {
+        $folio = trim($folio);
+
+        if (
+            strlen($folio) < 9
+            || strlen($folio) > 30
+            || preg_match('/^[A-Z0-9]+-[0-9]{6}$/D', $folio) !== 1
+        ) {
+            return null;
+        }
+
+        $ticket = $this->tickets->findTicketByFolio($folio, $scope);
+
+        if ($ticket === null) {
+            return null;
+        }
+
+        return $this->normalizeTicket((int) $ticket['id'], $ticket);
+    }
+
+    /**
      * @template T
      * @param callable(): T $operation
      * @return T
