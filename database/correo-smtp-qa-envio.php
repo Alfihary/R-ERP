@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Env;
+use App\Domain\Mail\QaMailContext;
 use App\Domain\Mail\MailTransport;
 use App\Domain\Mail\MailOutboxProcessor;
 use App\Infrastructure\Database\ReadConnectionProvider;
@@ -12,6 +13,7 @@ use App\Infrastructure\Mail\PHPMailerMailTransport;
 use App\Infrastructure\Repositories\MailConfigurationRepository;
 use App\Infrastructure\Repositories\ProductTicketEmailOutboxRepository;
 use App\Infrastructure\Repositories\SmtpQaFixtureIntentRepository;
+use App\Domain\Mail\SmtpQaFixtureIntentService;
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -197,7 +199,6 @@ try {
     ) {
         throw new SmtpQaSendRefused('SMTP QA recipient configuration is invalid.');
     }
-
     $outbox = new ProductTicketEmailOutboxRepository($writeConnection);
     $qa = new SmtpQaFixtureIntentRepository($writeConnection);
     $configuration = new MailConfigurationRepository($writeConnection);
@@ -206,6 +207,11 @@ try {
     $ticketId = (int) ($row['ticket_id'] ?? 0);
     $artifact = $ticket;
     $relations = $ticketId > 0 ? $qa->relationCounts($ticketId) : [];
+    $fixturePhase = $ticketId > 0 ? $qa->fixturePhaseForTicket($ticketId) : null;
+    $isRichFixture = $fixturePhase === SmtpQaFixtureIntentService::RICH_PHASE;
+    if ($isRichFixture && $recipient !== QaMailContext::RICH_RECIPIENT) {
+        throw new SmtpQaSendRefused('SMTP QA rich fixture recipient is not authorized.');
+    }
     $eligibleRows = $writePdo->query(
         "SELECT id FROM tickets_productos_correos
          WHERE status = 'PENDIENTE'
@@ -229,7 +235,10 @@ try {
         || !preg_match('/^QASMTP-[0-9]{6}$/D', (string) ($ticket['folio'] ?? ''))
         || (string) ($ticket['observaciones_generales'] ?? '') !== '[QA_FIXTURE:CORREO_SMTP]'
         || (string) ($ticket['estado'] ?? '') !== 'EN_REVISION'
-        || (int) ($ticket['total_partidas'] ?? -1) !== 0
+        || (!$isRichFixture && (int) ($ticket['total_partidas'] ?? -1) !== 0)
+        || ($isRichFixture && (int) ($ticket['total_partidas'] ?? -1) !== 1)
+        || (!$isRichFixture && (int) ($ticket['partidas_en_revision'] ?? -1) !== 0)
+        || ($isRichFixture && (int) ($ticket['partidas_en_revision'] ?? -1) !== 1)
         || ($ticket['cancelado_at'] ?? null) !== null
         || (string) ($row['evento'] ?? '') !== 'TICKET_CREADO'
         || (string) ($row['plantilla'] ?? '') !== 'ticket_created'
@@ -237,7 +246,7 @@ try {
         || (int) ($row['intentos'] ?? -1) !== 0
         || ($row['ultimo_intento_at'] ?? null) !== null
         || ($row['enviado_at'] ?? null) !== null
-        || (int) ($relations['lines'] ?? -1) !== 0
+        || (int) ($relations['lines'] ?? -1) !== ($isRichFixture ? 1 : 0)
         || (int) ($relations['attachments'] ?? -1) !== 0
         || (int) ($relations['comments'] ?? -1) !== 0
         || $envelope['to'] !== [$recipient]
@@ -423,7 +432,7 @@ try {
         )->fetchColumn(),
         'qa_ticket_intact' => is_array($artifactAfter)
             && (string) ($artifactAfter['estado'] ?? '') === 'EN_REVISION'
-            && (int) ($artifactAfter['total_partidas'] ?? -1) === 0
+            && (int) ($artifactAfter['total_partidas'] ?? -1) === ($isRichFixture ? 1 : 0)
             && ($artifactAfter['cancelado_at'] ?? null) === null,
         'protected_before' => $protectedBefore,
         'protected_after' => $protectedAfter,

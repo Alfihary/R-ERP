@@ -60,7 +60,8 @@ final class ProductTicketEmailNotificationService
         int $ticketId,
         ?int $partidaId,
         int $actorUserId,
-        QaMailContext $context
+        QaMailContext $context,
+        ?array $qaLines = null
     ): array {
         $context->assertEvent($event);
 
@@ -75,7 +76,7 @@ final class ProductTicketEmailNotificationService
             'partida_id' => $partidaId,
             'evento' => $event,
             'creado_por_usuario_id' => $actorUserId,
-        ], $configuration['rule'], $context);
+        ], $configuration['rule'], $context, $qaLines);
     }
 
     /**

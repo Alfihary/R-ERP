@@ -57,6 +57,95 @@ final class SmtpQaFixtureIntentRepository
         ];
     }
 
+    /** @return array{user_id:int,company_id:int,warehouse_id:int,warehouse_code:string,warehouse_name:string} */
+    public function richFixtureScope(): array
+    {
+        $statement = ($this->readConnection?->pdo() ?? $this->pdo())->query(
+            "SELECT u.id AS user_id, a.empresa_id AS company_id, a.id AS warehouse_id,
+                    a.codigo AS warehouse_code, a.nombre AS warehouse_name
+               FROM usuario_almacenes ua
+               INNER JOIN usuarios u ON u.id = ua.usuario_id AND u.activo = 1
+               INNER JOIN usuario_empresas ue
+                       ON ue.usuario_id = ua.usuario_id
+                      AND ue.empresa_id = ua.empresa_id
+                      AND ue.activo = 1
+               INNER JOIN empresas e ON e.id = ua.empresa_id AND e.activo = 1
+               INNER JOIN almacenes a
+                       ON a.id = ua.almacen_id
+                      AND a.empresa_id = ua.empresa_id
+                      AND a.activo = 1
+              WHERE ua.activo = 1
+              ORDER BY (a.codigo = 'BO' AND a.nombre = 'Otumba') DESC, u.id, a.id
+              LIMIT 1"
+        );
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            throw new RuntimeException('SMTP QA rich fixture requires one active scoped warehouse.');
+        }
+
+        return [
+            'user_id' => (int) $row['user_id'],
+            'company_id' => (int) $row['company_id'],
+            'warehouse_id' => (int) $row['warehouse_id'],
+            'warehouse_code' => (string) $row['warehouse_code'],
+            'warehouse_name' => (string) $row['warehouse_name'],
+        ];
+    }
+
+    /** @return array{moneda_id:int,moneda_codigo:string,moneda_nombre:string,unidad_sat_id:int,unidad_sat_codigo:string,unidad_sat_nombre:string,clave_sat_id:int,clave_sat_codigo:string,clave_sat_descripcion:string} */
+    public function richFixtureCatalog(): array
+    {
+        $pdo = $this->readConnection?->pdo() ?? $this->pdo();
+        $find = static function (PDO $pdo, string $table, string $code, string $nameColumn): array {
+            $statement = $pdo->prepare(
+                "SELECT id, codigo, {$nameColumn} AS label
+                   FROM {$table}
+                  WHERE codigo = :codigo
+                    AND eliminado_en IS NULL
+                  ORDER BY id
+                  LIMIT 1"
+            );
+            $statement->execute(['codigo' => $code]);
+            $row = $statement->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                throw new RuntimeException('SMTP QA rich fixture catalog reference is unavailable: ' . $table . ':' . $code);
+            }
+            return $row;
+        };
+
+        $currency = $find($pdo, 'monedas', 'MXN', 'nombre');
+        $unit = $find($pdo, 'unidades_sat', 'H87', 'nombre');
+        $sat = $find($pdo, 'claves_sat', '43211731', 'descripcion');
+
+        return [
+            'moneda_id' => (int) $currency['id'],
+            'moneda_codigo' => (string) $currency['codigo'],
+            'moneda_nombre' => (string) $currency['label'],
+            'unidad_sat_id' => (int) $unit['id'],
+            'unidad_sat_codigo' => (string) $unit['codigo'],
+            'unidad_sat_nombre' => (string) $unit['label'],
+            'clave_sat_id' => (int) $sat['id'],
+            'clave_sat_codigo' => (string) $sat['codigo'],
+            'clave_sat_descripcion' => (string) $sat['label'],
+        ];
+    }
+
+    public function fixturePhaseForTicket(int $ticketId): ?string
+    {
+        $statement = $this->pdo()->prepare(
+            "SELECT JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_phase'))
+               FROM tickets_productos_eventos
+              WHERE ticket_producto_id = :ticket_id
+                AND JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_phase')) IS NOT NULL
+              ORDER BY id DESC
+              LIMIT 1"
+        );
+        $statement->execute(['ticket_id' => $ticketId]);
+        $phase = $statement->fetchColumn();
+
+        return is_string($phase) && $phase !== '' ? $phase : null;
+    }
+
     public function nextFolio(): string
     {
         $rows = $this->pdo()->query(

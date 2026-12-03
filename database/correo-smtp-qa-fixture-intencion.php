@@ -27,12 +27,12 @@ define('BASE_PATH', dirname(__DIR__));
 
 try {
     $command = $argv[1] ?? '';
-    if (!in_array($command, ['audit', 'db:test', 'create', 'create-isolated'], true)) {
+    if (!in_array($command, ['audit', 'db:test', 'create', 'create-isolated', 'create-rich'], true)) {
         throw new RuntimeException('Unknown CORREO-SMTP-QA-FIXTURE-INTENCION-1 command.');
     }
 
     $allowed = ['database', 'confirm-database', 'confirm-event', 'confirm-no-send'];
-    if (in_array($command, ['create', 'create-isolated'], true)) {
+    if (in_array($command, ['create', 'create-isolated', 'create-rich'], true)) {
         $allowed[] = 'confirm-create-qa-fixture';
     }
     $options = [];
@@ -79,7 +79,10 @@ try {
         (string) ($databaseConfig['name'] ?? ''),
         (string) ($readIdentity['database_name'] ?? ''),
         trim((string) ($options['confirm-event'] ?? '')),
-        (string) ($options['confirm-no-send'] ?? '')
+        (string) ($options['confirm-no-send'] ?? ''),
+        $command === 'create-rich'
+            ? QaMailContext::RICH_TICKET_CREATED
+            : QaMailContext::BASIC_TICKET_CREATED
     );
 
     $qaRepository = new SmtpQaFixtureIntentRepository($writeConnection, $readConnection);
@@ -115,15 +118,22 @@ try {
         }
         $result = $test->run($connection->pdo(), QaMailContext::DATABASE);
     } else {
-        $result = $command === 'create-isolated'
-            ? $service->createIsolated(
-                $context,
-                (string) ($options['confirm-create-qa-fixture'] ?? '')
-            )
-            : $service->create(
+        if ($command === 'create-rich') {
+            $result = $service->createRich(
                 $context,
                 (string) ($options['confirm-create-qa-fixture'] ?? '')
             );
+        } elseif ($command === 'create-isolated') {
+            $result = $service->createIsolated(
+                $context,
+                (string) ($options['confirm-create-qa-fixture'] ?? '')
+            );
+        } else {
+            $result = $service->create(
+                $context,
+                (string) ($options['confirm-create-qa-fixture'] ?? '')
+            );
+        }
     }
 
     echo json_encode(

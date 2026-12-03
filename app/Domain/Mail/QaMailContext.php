@@ -14,6 +14,9 @@ final readonly class QaMailContext
 {
     public const DATABASE = 'r_erp_db_core_0_test';
     public const EVENT = 'TICKET_CREADO';
+    public const BASIC_TICKET_CREATED = 'BASIC_TICKET_CREATED';
+    public const RICH_TICKET_CREATED = 'RICH_TICKET_CREATED';
+    public const RICH_RECIPIENT = 'sistemas@gruporefrigerantes.com.mx';
 
     private const ENVIRONMENTS = ['local', 'development', 'test'];
 
@@ -21,7 +24,8 @@ final readonly class QaMailContext
         private string $recipient,
         private string $environment,
         private string $databaseName,
-        private string $event
+        private string $event,
+        private string $fixtureKind
     ) {
     }
 
@@ -38,7 +42,8 @@ final readonly class QaMailContext
         string $configuredDatabase,
         string $activeDatabase,
         string $event,
-        string $confirmNoSend
+        string $confirmNoSend,
+        string $fixtureKind = self::BASIC_TICKET_CREATED
     ): self {
         if (PHP_SAPI !== 'cli') {
             throw new QaMailValidationException('SMTP QA recipient override is CLI-only.');
@@ -68,11 +73,17 @@ final readonly class QaMailContext
             throw new QaMailValidationException('SMTP QA no-send confirmation is required.');
         }
 
+        $fixtureKind = strtoupper(trim($fixtureKind));
+        if (!in_array($fixtureKind, [self::BASIC_TICKET_CREATED, self::RICH_TICKET_CREATED], true)) {
+            throw new QaMailValidationException('SMTP QA fixture kind is not allowed.');
+        }
+
         return new self(
             self::normalizeRecipient($recipient),
             $environment,
             self::DATABASE,
-            $event
+            $event,
+            $fixtureKind
         );
     }
 
@@ -94,6 +105,11 @@ final readonly class QaMailContext
     public function event(): string
     {
         return $this->event;
+    }
+
+    public function fixtureKind(): string
+    {
+        return $this->fixtureKind;
     }
 
     /** @throws QaMailValidationException */

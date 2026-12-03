@@ -121,9 +121,14 @@ final class ProductTicketEmailOutboxService
      * @return array{notification_enqueued:bool,notification_reason:string,outbox:array<string,mixed>|null}
      * @throws QaMailValidationException
      */
-    public function enqueueConfiguredQa(array $input, array $rule, QaMailContext $context): array
+    public function enqueueConfiguredQa(
+        array $input,
+        array $rule,
+        QaMailContext $context,
+        ?array $qaLines = null
+    ): array
     {
-        return $this->enqueueConfiguredInternal($input, $rule, $context);
+        return $this->enqueueConfiguredInternal($input, $rule, $context, $qaLines);
     }
 
     /**
@@ -134,7 +139,8 @@ final class ProductTicketEmailOutboxService
     private function enqueueConfiguredInternal(
         array $input,
         array $rule,
-        ?QaMailContext $qaContext
+        ?QaMailContext $qaContext,
+        ?array $qaLines = null
     ): array
     {
         $ticketId = $this->positiveId($input['ticket_id'] ?? null, 'ticket_id');
@@ -215,7 +221,8 @@ final class ProductTicketEmailOutboxService
 
         $lines = match ($event) {
             'PARTIDA_APROBADA', 'PARTIDA_RECHAZADA' => [$line],
-            'TICKET_CREADO', 'TICKET_RESUELTO_TOTAL', 'TICKET_RESUELTO_PARCIAL' => $this->outbox->findLinesContext($ticketId),
+            'TICKET_CREADO', 'TICKET_RESUELTO_TOTAL', 'TICKET_RESUELTO_PARCIAL' => $qaLines
+                ?? $this->outbox->findLinesContext($ticketId),
             default => [],
         };
         $attachmentsCount = $this->outbox->countAttachments($ticketId);
@@ -275,8 +282,10 @@ final class ProductTicketEmailOutboxService
             preg_match('/^QASMTP-[0-9]{6}$/D', (string) ($ticket['folio'] ?? '')) !== 1
             || (string) ($ticket['observaciones_generales'] ?? '') !== '[QA_FIXTURE:CORREO_SMTP]'
             || (string) ($ticket['estado'] ?? '') !== 'EN_REVISION'
-            || (int) ($ticket['total_partidas'] ?? -1) !== 0
-            || (int) ($ticket['partidas_en_revision'] ?? -1) !== 0
+            || ($context->fixtureKind() === QaMailContext::BASIC_TICKET_CREATED
+                && (int) ($ticket['total_partidas'] ?? -1) !== 0)
+            || ($context->fixtureKind() === QaMailContext::BASIC_TICKET_CREATED
+                && (int) ($ticket['partidas_en_revision'] ?? -1) !== 0)
             || (int) ($ticket['partidas_aprobadas'] ?? -1) !== 0
             || (int) ($ticket['partidas_rechazadas'] ?? -1) !== 0
             || ($ticket['cancelado_at'] ?? null) !== null
@@ -285,8 +294,15 @@ final class ProductTicketEmailOutboxService
         }
 
         $relations = $this->outbox->qaFixtureRelationCounts($ticketId);
-        if ($relations['lines'] !== 0 || $relations['attachments'] !== 0) {
+        $expectedLines = $context->fixtureKind() === QaMailContext::RICH_TICKET_CREATED ? 1 : 0;
+        if ($relations['lines'] !== $expectedLines || $relations['attachments'] !== 0) {
             throw new QaMailValidationException('SMTP QA ticket fixture has operational relations.');
+        }
+
+        if ($context->fixtureKind() === QaMailContext::RICH_TICKET_CREATED
+            && (int) ($ticket['total_partidas'] ?? -1) !== 1
+        ) {
+            throw new QaMailValidationException('SMTP QA rich fixture must contain exactly one line.');
         }
     }
 

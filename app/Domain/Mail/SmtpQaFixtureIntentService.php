@@ -13,6 +13,7 @@ final class SmtpQaFixtureIntentService
 {
     public const PHASE = 'CORREO-SMTP-QA-FIXTURE-INTENCION-1';
     public const ISOLATED_PHASE = 'CORREO-SMTP-QA-FIXTURE-INTENCION-2';
+    public const RICH_PHASE = 'CORREO-SMTP-QA-RICH-FIXTURE-CONTRACT';
     public const MARKER = '[QA_FIXTURE:CORREO_SMTP]';
 
     public function __construct(
@@ -59,6 +60,155 @@ final class SmtpQaFixtureIntentService
     public function createIsolated(QaMailContext $context, string $confirmation): array
     {
         return $this->createForPhase($context, $confirmation, self::ISOLATED_PHASE, false);
+    }
+
+    /** @return array<string, mixed> */
+    public function createRich(QaMailContext $context, string $confirmation): array
+    {
+        $this->assertContext($context);
+        if ($context->fixtureKind() !== QaMailContext::RICH_TICKET_CREATED) {
+            throw new QaMailValidationException('SMTP QA rich fixture context is required.');
+        }
+        if ($context->recipient() !== QaMailContext::RICH_RECIPIENT) {
+            throw new QaMailValidationException('SMTP QA rich fixture recipient is not the authorized QA recipient.');
+        }
+        if ($confirmation !== 'YES') {
+            throw new QaMailValidationException('SMTP QA fixture creation confirmation is required.');
+        }
+
+        return $this->qa->withCreationLock(function () use ($context): array {
+            return $this->qa->transactional(function () use ($context): array {
+                if ($this->qa->phaseArtifact(self::RICH_PHASE) !== null) {
+                    throw new RuntimeException('SMTP QA rich fixture already exists; rerun refused.');
+                }
+
+                $scope = $this->qa->richFixtureScope();
+                $catalog = $this->qa->richFixtureCatalog();
+                $folio = $this->qa->nextFolio();
+                $ticketId = $this->tickets->createTicket([
+                    'folio' => $folio,
+                    'empresa_id' => $scope['company_id'],
+                    'almacen_id' => $scope['warehouse_id'],
+                    'solicitante_usuario_id' => $scope['user_id'],
+                    'estado' => 'EN_REVISION',
+                    'observaciones_generales' => self::MARKER,
+                    'total_partidas' => 1,
+                    'partidas_en_revision' => 1,
+                    'partidas_aprobadas' => 0,
+                    'partidas_rechazadas' => 0,
+                ]);
+                $this->tickets->createPartida($ticketId, 1, [
+                    'estado' => 'EN_REVISION',
+                    'modelo' => 'QA-MOD-001',
+                    'marca_texto' => 'Marca QA',
+                    'descripcion' => 'Analizador QA para correo',
+                    'proveedor_id' => null,
+                    'proveedor_texto' => 'Proveedor QA',
+                    'unidad_sat_id' => $catalog['unidad_sat_id'],
+                    'clave_sat_id' => $catalog['clave_sat_id'],
+                    'moneda_id' => $catalog['moneda_id'],
+                    'costo_sugerido' => '324.00',
+                    'peso' => '1.23',
+                    'lleva_serie' => 1,
+                    'observaciones' => 'Partida generada exclusivamente para prueba visual de correo QA.',
+                ]);
+                $this->tickets->insertEvent(
+                    $ticketId,
+                    null,
+                    $scope['user_id'],
+                    'TICKET_CREADO',
+                    'Fixture QA rico para una única intención SMTP controlada.',
+                    ['qa_phase' => self::RICH_PHASE, 'qa_no_send' => true]
+                );
+
+                $line = $this->tickets->listPartidas($ticketId)[0] ?? null;
+                if (!is_array($line)) {
+                    throw new RuntimeException('SMTP QA rich fixture line could not be read back.');
+                }
+                $line['unidad_sat_codigo'] = $line['unidad_sat_clave'] ?? null;
+                $line['clave_sat_codigo'] = $line['clave_sat_clave'] ?? null;
+                if (!self::isCompleteRichLine($line)) {
+                    throw new RuntimeException('SMTP QA rich fixture line data is incomplete.');
+                }
+
+                $notification = $this->notifications->handleQa(
+                    'TICKET_CREADO',
+                    $ticketId,
+                    null,
+                    $scope['user_id'],
+                    $context,
+                    [$line]
+                );
+                if (($notification['notification_enqueued'] ?? false) !== true
+                    || ($notification['notification_reason'] ?? '') !== 'pending_created'
+                    || !is_array($notification['outbox'] ?? null)
+                ) {
+                    throw new RuntimeException('SMTP QA rich outbox intention was not created.');
+                }
+
+                $artifact = $this->qa->phaseArtifact(self::RICH_PHASE);
+                if (!is_array($artifact)) {
+                    throw new RuntimeException('SMTP QA rich artifact could not be verified.');
+                }
+                $evidence = $this->safeEvidence($artifact, $context);
+                $relations = $this->qa->relationCounts($ticketId);
+                if ($relations['lines'] !== 1 || $relations['attachments'] !== 0
+                    || $relations['comments'] !== 0 || $relations['events'] !== 1
+                    || $relations['outbox'] !== 1
+                ) {
+                    throw new RuntimeException('SMTP QA rich fixture relation invariant failed.');
+                }
+
+                return [
+                    'phase' => self::RICH_PHASE,
+                    'created' => true,
+                    'artifact' => $evidence,
+                    'scope' => [
+                        'warehouse_code' => $scope['warehouse_code'],
+                        'warehouse_name' => $scope['warehouse_name'],
+                    ],
+                    'line' => [
+                        'description' => $line['descripcion'] ?? null,
+                        'modelo' => $line['modelo'] ?? null,
+                        'marca' => $line['marca_texto'] ?? null,
+                        'proveedor' => $line['proveedor_texto'] ?? null,
+                        'costo' => $line['costo_sugerido'] ?? null,
+                        'peso' => $line['peso'] ?? null,
+                        'lleva_serie' => $line['lleva_serie'] ?? null,
+                    ],
+                    'relations' => $relations,
+                    'processor_executed' => false,
+                    'smtp_connections' => 0,
+                    'emails_sent' => 0,
+                ];
+            });
+        });
+    }
+
+    /** @param array<string, mixed> $line */
+    public static function isCompleteRichLine(array $line): bool
+    {
+        foreach ([
+            'descripcion',
+            'modelo',
+            'marca_texto',
+            'proveedor_texto',
+            'clave_sat_codigo',
+            'clave_sat_descripcion',
+            'unidad_sat_codigo',
+            'unidad_sat_nombre',
+            'moneda_codigo',
+            'moneda_nombre',
+            'costo_sugerido',
+            'peso',
+            'observaciones',
+        ] as $field) {
+            if (trim((string) ($line[$field] ?? '')) === '') {
+                return false;
+            }
+        }
+
+        return in_array($line['lleva_serie'] ?? null, [0, 1, '0', '1'], true);
     }
 
     /** @return array<string, mixed> */
@@ -190,7 +340,8 @@ final class SmtpQaFixtureIntentService
             || (string) ($row['folio'] ?? '') === 'QASMTP-000001'
             || (string) ($row['estado'] ?? '') !== 'EN_REVISION'
             || (string) ($row['observaciones_generales'] ?? '') !== self::MARKER
-            || (int) ($row['total_partidas'] ?? -1) !== 0
+            || ($context->fixtureKind() === QaMailContext::BASIC_TICKET_CREATED
+                && (int) ($row['total_partidas'] ?? -1) !== 0)
             || ($row['cancelado_at'] ?? null) !== null
             || (string) ($row['status'] ?? '') !== 'PENDIENTE'
             || (int) ($row['intentos'] ?? -1) !== 0
