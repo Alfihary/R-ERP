@@ -342,7 +342,8 @@ $productTicketEmailNotifications = new ProductTicketEmailNotificationService(
                 ['local', 'development', 'test'],
                 true
             )
-        )
+        ),
+        new ProductTicketEmailOutboxRepository($writeConnectionProvider)
     )
 );
 $mailConfigurationWrite = new MailConfigurationService(

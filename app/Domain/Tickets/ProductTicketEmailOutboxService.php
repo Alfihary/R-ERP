@@ -15,7 +15,8 @@ final class ProductTicketEmailOutboxService
     public function __construct(
         private readonly ProductTicketEmailOutboxRepositoryContract $outbox,
         private readonly ProductTicketEmailTemplateRenderer $renderer,
-        private readonly ProductTicketEmailTemplatePayloadBuilder $payloadBuilder
+        private readonly ProductTicketEmailTemplatePayloadBuilder $payloadBuilder,
+        private readonly ?ProductTicketEmailRequesterProfileContextContract $requesterProfileContext = null
     ) {
     }
 
@@ -169,7 +170,8 @@ final class ProductTicketEmailOutboxService
             throw new RuntimeException('Line email events require partida_id.');
         }
 
-        $ticket = $this->outbox->findTicketContext($ticketId);
+        $ticket = $this->requesterProfileContext?->findTicketContextWithRequesterProfile($ticketId)
+            ?? $this->outbox->findTicketContext($ticketId);
 
         if ($ticket === null) {
             throw new RuntimeException('Ticket was not found for email outbox.');

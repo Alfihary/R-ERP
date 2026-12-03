@@ -95,7 +95,8 @@ try {
                 (string) $config->get('app.url', ''),
                 (string) $config->get('app.timezone', 'America/Mexico_City'),
                 $context->environment() !== 'production'
-            )
+            ),
+            new ProductTicketEmailOutboxRepository($writeConnection)
         )
     );
     $service = new SmtpQaFixtureIntentService(

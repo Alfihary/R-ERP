@@ -7,9 +7,10 @@ namespace App\Infrastructure\Repositories;
 use App\Infrastructure\Database\ConnectionProvider;
 use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Domain\Tickets\ProductTicketEmailOutboxRepositoryContract;
+use App\Domain\Tickets\ProductTicketEmailRequesterProfileContextContract;
 use PDO;
 
-final class ProductTicketEmailOutboxRepository implements ProductTicketEmailOutboxRepositoryContract
+final class ProductTicketEmailOutboxRepository implements ProductTicketEmailOutboxRepositoryContract, ProductTicketEmailRequesterProfileContextContract
 {
     public function __construct(
         private readonly ConnectionProvider|WriteConnectionProvider|PDO $connection
@@ -22,6 +23,26 @@ final class ProductTicketEmailOutboxRepository implements ProductTicketEmailOutb
      */
     public function findTicketContext(int $ticketId): ?array
     {
+        return $this->findTicketContextInternal($ticketId, false);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findTicketContextWithRequesterProfile(int $ticketId): ?array
+    {
+        return $this->findTicketContextInternal($ticketId, true);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findTicketContextInternal(int $ticketId, bool $includeRequesterProfile): ?array
+    {
+        $profileFields = $includeRequesterProfile
+            ? ',
+                p.primer_nombre AS solicitante_nombre,
+                p.apellido_paterno AS solicitante_apellido_paterno'
+            : '';
+        $profileJoin = $includeRequesterProfile
+            ? "             LEFT JOIN perfiles_usuario p ON p.usuario_id = u.id\n"
+            : '';
         $statement = $this->pdo()->prepare(
             'SELECT
                 tp.id,
@@ -41,12 +62,12 @@ final class ProductTicketEmailOutboxRepository implements ProductTicketEmailOutb
                 u.id AS solicitante_id,
                 u.username AS solicitante_username,
                 u.email AS solicitante_email,
-                cu.username AS cancelado_por_username
+                cu.username AS cancelado_por_username' . $profileFields . '
              FROM tickets_productos tp
              INNER JOIN empresas e ON e.id = tp.empresa_id
              INNER JOIN almacenes a ON a.id = tp.almacen_id
              INNER JOIN usuarios u ON u.id = tp.solicitante_usuario_id
-             LEFT JOIN usuarios cu ON cu.id = tp.cancelado_por_usuario_id
+             ' . $profileJoin . '             LEFT JOIN usuarios cu ON cu.id = tp.cancelado_por_usuario_id
              WHERE tp.id = :ticket_id
                AND tp.deleted_at IS NULL
              LIMIT 1'

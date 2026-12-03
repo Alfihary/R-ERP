@@ -203,7 +203,7 @@ try {
     $qa = new SmtpQaFixtureIntentRepository($writeConnection);
     $configuration = new MailConfigurationRepository($writeConnection);
     $row = $outbox->findOutboxById($expectedOutboxId);
-    $ticket = is_array($row) ? $outbox->findTicketContext((int) ($row['ticket_id'] ?? 0)) : null;
+    $ticket = is_array($row) ? $outbox->findTicketContextWithRequesterProfile((int) ($row['ticket_id'] ?? 0)) : null;
     $ticketId = (int) ($row['ticket_id'] ?? 0);
     $artifact = $ticket;
     $relations = $ticketId > 0 ? $qa->relationCounts($ticketId) : [];
@@ -384,7 +384,7 @@ try {
     $afterDedupeStatement->execute(['dedupe_key' => $expectedDedupe]);
     $afterDedupeCount = (int) $afterDedupeStatement->fetchColumn();
     $protectedAfter = $qa->protectedEvidence();
-    $artifactAfter = $outbox->findTicketContext($ticketId);
+    $artifactAfter = $outbox->findTicketContextWithRequesterProfile($ticketId);
     $finalStatus = (string) ($finalRow['status'] ?? '');
     $deliveryAmbiguous = false;
     $emailsSent = $finalStatus === 'ENVIADO' ? 1 : 0;
