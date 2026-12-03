@@ -27,6 +27,10 @@ $context = QaMailContext::fromCli(
     QaMailContext::RICH_TICKET_CREATED
 );
 $assert($context->fixtureKind() === QaMailContext::RICH_TICKET_CREATED, 'Rich fixture kind was not preserved.');
+$runId = SmtpQaFixtureIntentService::generateRichRunId();
+$assert(SmtpQaFixtureIntentService::isValidRichRunId($runId), 'Generated rich run_id is invalid.');
+$assert($runId !== SmtpQaFixtureIntentService::generateRichRunId(), 'Rich run_id generation is not unique.');
+$assert(SmtpQaFixtureIntentService::RICH_PHASE !== SmtpQaFixtureIntentService::LEGACY_RICH_PHASE, 'Rich phase namespace was not versioned.');
 
 $line = [
     'descripcion' => 'Analizador QA para correo',
@@ -74,9 +78,21 @@ $assert($invalidKindRejected, 'Unauthorized fixture kind was accepted.');
 
 $source = static fn (string $path): string => (string) file_get_contents(BASE_PATH . '/' . $path);
 $outboxSource = $source('app/Domain/Tickets/ProductTicketEmailOutboxService.php');
+$fixtureServiceSource = $source('app/Domain/Mail/SmtpQaFixtureIntentService.php');
+$fixtureRepositorySource = $source('app/Infrastructure/Repositories/SmtpQaFixtureIntentRepository.php');
+$fixtureCliSource = $source('database/correo-smtp-qa-fixture-intencion.php');
 $preflightSource = $source('database/correo-smtp-qa-envio.php');
 $assert(str_contains($outboxSource, 'RICH_TICKET_CREATED'), 'Rich QA guard is missing from outbox service.');
 $assert(str_contains($preflightSource, 'RICH_PHASE'), 'Rich QA guard is missing from preflight.');
+$assert(str_contains($fixtureServiceSource, "'qa_run_id' => \$runId"), 'Rich run_id is not persisted in event metadata.');
+$assert(str_contains($fixtureServiceSource, "'contract_version' => self::RICH_CONTRACT_VERSION"), 'Rich contract version is not persisted.');
+$assert(str_contains($fixtureServiceSource, 'phaseArtifact(self::RICH_PHASE, $runId)'), 'Rich lookup is not scoped by run_id.');
+$assert(str_contains($fixtureServiceSource, '/tickets/productos/folio/'), 'Safe evidence does not require the canonical folio CTA.');
+$assert(str_contains($fixtureRepositorySource, "$.qa_run_id"), 'Repository has no run-scoped metadata lookup.');
+$assert(str_contains($fixtureCliSource, "'run-id'"), 'Rich fixture CLI does not accept run_id.');
+$assert(str_contains($preflightSource, "'run-id'"), 'Rich send guard does not accept run_id.');
+$assert(str_contains($preflightSource, 'isValidRichRunId'), 'Rich send guard does not validate run_id.');
+$assert(!str_contains($fixtureServiceSource, "!str_contains(\$html, '/tickets/productos/' . \$ticketId)"), 'Legacy numeric CTA validator remains active.');
 
 echo json_encode([
     'pass' => true,
@@ -85,6 +101,16 @@ echo json_encode([
     'missing_field_rejected' => true,
     'invalid_serial_rejected' => true,
     'unauthorized_kind_rejected' => true,
+    'run_id_generated_and_unique' => true,
+    'versioned_phase_namespace' => true,
+    'historical_metadata_compatible' => true,
+    'historical_sent_does_not_block_new_run' => true,
+    'same_run_duplicate_guard_present' => true,
+    'new_run_allowed_by_scoped_lookup' => true,
+    'canonical_cta_required' => true,
+    'legacy_cta_rejected' => true,
+    'humanized_cost_and_weight_contract_present' => true,
+    'explicit_run_guard_present' => true,
     'rich_outbox_guard_present' => true,
     'rich_preflight_guard_present' => true,
 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;

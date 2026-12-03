@@ -13,7 +13,10 @@ final class SmtpQaFixtureIntentService
 {
     public const PHASE = 'CORREO-SMTP-QA-FIXTURE-INTENCION-1';
     public const ISOLATED_PHASE = 'CORREO-SMTP-QA-FIXTURE-INTENCION-2';
-    public const RICH_PHASE = 'CORREO-SMTP-QA-RICH-FIXTURE-CONTRACT';
+    public const LEGACY_RICH_PHASE = 'CORREO-SMTP-QA-RICH-FIXTURE-CONTRACT';
+    public const RICH_PHASE = 'CORREO-SMTP-QA-RICH-FIXTURE-CONTRACT-V2';
+    public const RICH_CONTRACT_VERSION = '2';
+    private const RICH_RUN_ID_PATTERN = '/^rich-[a-f0-9]{32}$/D';
     public const MARKER = '[QA_FIXTURE:CORREO_SMTP]';
 
     public function __construct(
@@ -63,7 +66,7 @@ final class SmtpQaFixtureIntentService
     }
 
     /** @return array<string, mixed> */
-    public function createRich(QaMailContext $context, string $confirmation): array
+    public function createRich(QaMailContext $context, string $confirmation, ?string $runId = null): array
     {
         $this->assertContext($context);
         if ($context->fixtureKind() !== QaMailContext::RICH_TICKET_CREATED) {
@@ -75,11 +78,15 @@ final class SmtpQaFixtureIntentService
         if ($confirmation !== 'YES') {
             throw new QaMailValidationException('SMTP QA fixture creation confirmation is required.');
         }
+        $runId = $runId === null ? self::generateRichRunId() : trim($runId);
+        if (!self::isValidRichRunId($runId)) {
+            throw new QaMailValidationException('SMTP QA rich fixture run_id is invalid.');
+        }
 
-        return $this->qa->withCreationLock(function () use ($context): array {
-            return $this->qa->transactional(function () use ($context): array {
-                if ($this->qa->phaseArtifact(self::RICH_PHASE) !== null) {
-                    throw new RuntimeException('SMTP QA rich fixture already exists; rerun refused.');
+        return $this->qa->withCreationLock(function () use ($context, $runId): array {
+            return $this->qa->transactional(function () use ($context, $runId): array {
+                if ($this->qa->phaseArtifact(self::RICH_PHASE, $runId) !== null) {
+                    throw new RuntimeException('SMTP QA rich fixture run_id already exists; rerun refused.');
                 }
 
                 $scope = $this->qa->richFixtureScope();
@@ -118,7 +125,12 @@ final class SmtpQaFixtureIntentService
                     $scope['user_id'],
                     'TICKET_CREADO',
                     'Fixture QA rico para una única intención SMTP controlada.',
-                    ['qa_phase' => self::RICH_PHASE, 'qa_no_send' => true]
+                    [
+                        'qa_phase' => self::RICH_PHASE,
+                        'qa_run_id' => $runId,
+                        'contract_version' => self::RICH_CONTRACT_VERSION,
+                        'qa_no_send' => true,
+                    ]
                 );
 
                 $line = $this->tickets->listPartidas($ticketId)[0] ?? null;
@@ -146,7 +158,7 @@ final class SmtpQaFixtureIntentService
                     throw new RuntimeException('SMTP QA rich outbox intention was not created.');
                 }
 
-                $artifact = $this->qa->phaseArtifact(self::RICH_PHASE);
+                $artifact = $this->qa->phaseArtifact(self::RICH_PHASE, $runId);
                 if (!is_array($artifact)) {
                     throw new RuntimeException('SMTP QA rich artifact could not be verified.');
                 }
@@ -161,6 +173,8 @@ final class SmtpQaFixtureIntentService
 
                 return [
                     'phase' => self::RICH_PHASE,
+                    'contract_version' => self::RICH_CONTRACT_VERSION,
+                    'run_id' => $runId,
                     'created' => true,
                     'artifact' => $evidence,
                     'scope' => [
@@ -183,6 +197,16 @@ final class SmtpQaFixtureIntentService
                 ];
             });
         });
+    }
+
+    public static function generateRichRunId(): string
+    {
+        return 'rich-' . bin2hex(random_bytes(16));
+    }
+
+    public static function isValidRichRunId(string $runId): bool
+    {
+        return preg_match(self::RICH_RUN_ID_PATTERN, trim($runId)) === 1;
     }
 
     /** @param array<string, mixed> $line */
@@ -333,6 +357,14 @@ final class SmtpQaFixtureIntentService
         $text = (string) ($row['text'] ?? '');
         $subject = (string) ($row['subject'] ?? '');
         $expectedDedupe = 'ticket:' . $ticketId . ':partida:null:evento:TICKET_CREADO';
+        $folio = (string) ($row['folio'] ?? '');
+        $canonicalCta = '/tickets/productos/folio/' . rawurlencode($folio);
+        $legacyCta = '/tickets/productos/' . $ticketId;
+        $richPresentationValid = $context->fixtureKind() !== QaMailContext::RICH_TICKET_CREATED
+            || (str_contains($html, '>324.00<')
+                && str_contains($html, '>1.23<')
+                && !str_contains($html, '324.000000')
+                && !str_contains($html, '1.230000'));
 
         if (
             $ticketId <= 0
@@ -358,7 +390,9 @@ final class SmtpQaFixtureIntentService
             || preg_match('/[\r\n]/', $subject) === 1
             || trim($html) === ''
             || trim($text) === ''
-            || !str_contains($html, '/tickets/productos/' . $ticketId)
+            || !str_contains($html, $canonicalCta)
+            || str_contains($html, $legacyCta)
+            || !$richPresentationValid
         ) {
             throw new RuntimeException('SMTP QA persisted artifact contract validation failed.');
         }

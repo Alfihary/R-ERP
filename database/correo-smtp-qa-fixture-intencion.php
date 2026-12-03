@@ -35,6 +35,9 @@ try {
     if (in_array($command, ['create', 'create-isolated', 'create-rich'], true)) {
         $allowed[] = 'confirm-create-qa-fixture';
     }
+    if ($command === 'create-rich') {
+        $allowed[] = 'run-id';
+    }
     $options = [];
     foreach (array_slice($argv, 2) as $argument) {
         if (!str_starts_with($argument, '--')) {
@@ -122,7 +125,8 @@ try {
         if ($command === 'create-rich') {
             $result = $service->createRich(
                 $context,
-                (string) ($options['confirm-create-qa-fixture'] ?? '')
+                (string) ($options['confirm-create-qa-fixture'] ?? ''),
+                isset($options['run-id']) ? (string) $options['run-id'] : null
             );
         } elseif ($command === 'create-isolated') {
             $result = $service->createIsolated(

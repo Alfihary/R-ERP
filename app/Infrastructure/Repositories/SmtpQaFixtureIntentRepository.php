@@ -146,6 +146,31 @@ final class SmtpQaFixtureIntentRepository
         return is_string($phase) && $phase !== '' ? $phase : null;
     }
 
+    /** @return array{phase:?string,run_id:?string,contract_version:?string} */
+    public function fixtureMetadataForTicket(int $ticketId): array
+    {
+        $statement = $this->pdo()->prepare(
+            "SELECT JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_phase')) AS phase,
+                    JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_run_id')) AS run_id,
+                    JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.contract_version')) AS contract_version
+               FROM tickets_productos_eventos
+              WHERE ticket_producto_id = :ticket_id
+                AND JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.qa_phase')) IS NOT NULL
+              ORDER BY id DESC
+              LIMIT 1"
+        );
+        $statement->execute(['ticket_id' => $ticketId]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return [
+            'phase' => is_array($row) && is_string($row['phase'] ?? null) ? $row['phase'] : null,
+            'run_id' => is_array($row) && is_string($row['run_id'] ?? null) ? $row['run_id'] : null,
+            'contract_version' => is_array($row) && is_string($row['contract_version'] ?? null)
+                ? $row['contract_version']
+                : null,
+        ];
+    }
+
     public function nextFolio(): string
     {
         $rows = $this->pdo()->query(
@@ -167,8 +192,11 @@ final class SmtpQaFixtureIntentRepository
     }
 
     /** @return array<string, mixed>|null */
-    public function phaseArtifact(string $phase): ?array
+    public function phaseArtifact(string $phase, ?string $runId = null): ?array
     {
+        $runClause = $runId === null
+            ? ''
+            : " AND JSON_UNQUOTE(JSON_EXTRACT(ev.metadata_json, '$.qa_run_id')) = :run_id";
         $statement = $this->pdo()->prepare(
             "SELECT tp.id AS ticket_id, tp.folio, tp.estado, tp.observaciones_generales,
                     tp.total_partidas, tp.cancelado_at, tc.id AS outbox_id,
@@ -180,10 +208,15 @@ final class SmtpQaFixtureIntentRepository
                LEFT JOIN tickets_productos_correos tc
                       ON tc.ticket_id = tp.id AND tc.evento = 'TICKET_CREADO'
               WHERE JSON_UNQUOTE(JSON_EXTRACT(ev.metadata_json, '$.qa_phase')) = :phase
+                {$runClause}
               ORDER BY ev.id DESC, tc.id DESC
               LIMIT 1"
         );
-        $statement->execute(['phase' => $phase]);
+        $params = ['phase' => $phase];
+        if ($runId !== null) {
+            $params['run_id'] = $runId;
+        }
+        $statement->execute($params);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? $row : null;

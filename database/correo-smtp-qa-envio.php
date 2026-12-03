@@ -121,6 +121,7 @@ try {
         'confirm-recipient-source',
         'confirm-real-smtp-send',
         'confirm-single-attempt',
+        'run-id',
     ]);
     $required = [
         'database',
@@ -208,9 +209,20 @@ try {
     $artifact = $ticket;
     $relations = $ticketId > 0 ? $qa->relationCounts($ticketId) : [];
     $fixturePhase = $ticketId > 0 ? $qa->fixturePhaseForTicket($ticketId) : null;
+    $fixtureMetadata = $ticketId > 0 ? $qa->fixtureMetadataForTicket($ticketId) : [];
     $isRichFixture = $fixturePhase === SmtpQaFixtureIntentService::RICH_PHASE;
     if ($isRichFixture && $recipient !== QaMailContext::RICH_RECIPIENT) {
         throw new SmtpQaSendRefused('SMTP QA rich fixture recipient is not authorized.');
+    }
+    if ($isRichFixture) {
+        $requestedRunId = trim((string) ($options['run-id'] ?? ''));
+        if (
+            !SmtpQaFixtureIntentService::isValidRichRunId($requestedRunId)
+            || ($fixtureMetadata['run_id'] ?? null) !== $requestedRunId
+            || ($fixtureMetadata['contract_version'] ?? null) !== SmtpQaFixtureIntentService::RICH_CONTRACT_VERSION
+        ) {
+            throw new SmtpQaSendRefused('SMTP QA rich fixture run_id or contract version does not match the selected outbox.');
+        }
     }
     $eligibleRows = $writePdo->query(
         "SELECT id FROM tickets_productos_correos
@@ -223,6 +235,8 @@ try {
         'SELECT COUNT(*) FROM tickets_productos_correos WHERE dedupe_key = :dedupe_key'
     );
     $expectedDedupe = 'ticket:' . $ticketId . ':partida:null:evento:TICKET_CREADO';
+    $expectedFolioCta = '/tickets/productos/folio/'
+        . rawurlencode((string) (is_array($ticket) ? ($ticket['folio'] ?? '') : ''));
     $dedupeStatement->execute(['dedupe_key' => $expectedDedupe]);
     $dedupeCount = (int) $dedupeStatement->fetchColumn();
     $envelope = is_array($row) ? persistedEnvelope($row) : ['to' => [], 'cc' => [], 'bcc' => []];
@@ -259,6 +273,10 @@ try {
         || hash('sha256', (string) ($row['text'] ?? '')) !== $expectedTextHash
         || (string) ($row['dedupe_key'] ?? '') !== $expectedDedupe
         || $dedupeCount !== 1
+        || ($isRichFixture && !str_contains((string) ($row['html'] ?? ''), $expectedFolioCta))
+        || ($isRichFixture && str_contains((string) ($row['html'] ?? ''), '/tickets/productos/' . $ticketId))
+        || ($isRichFixture && str_contains((string) ($row['html'] ?? ''), '324.000000'))
+        || ($isRichFixture && str_contains((string) ($row['html'] ?? ''), '1.230000'))
     ) {
         throw new SmtpQaSendRefused('SMTP QA outbox or ticket precheck failed.');
     }
