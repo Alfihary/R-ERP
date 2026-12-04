@@ -89,9 +89,17 @@ $approved = $renderer->render(
     'TICKET_RESUELTO_TOTAL',
     $builder->build('TICKET_RESUELTO_TOTAL', $ticket('APROBADO'), [$line(1, 'APROBADA'), $line(2, 'APROBADA')], 0)
 );
+$rejectedLineOne = $line(1, 'RECHAZADA');
+$rejectedLineOne['descripcion'] = 'Analizador QA para correo 1';
+$rejectedLineOne['motivo_rechazo'] = 'No cumple con la especificación solicitada.';
+$rejectedLineTwo = $line(2, 'RECHAZADA');
+$rejectedLineTwo['descripcion'] = 'Controlador QA para correo 2';
+$rejectedLineTwo['clave_sat_codigo'] = '39121004';
+$rejectedLineTwo['clave_sat_descripcion'] = 'Fuentes de alimentación';
+$rejectedLineTwo['motivo_rechazo'] = 'La información técnica proporcionada es insuficiente.';
 $rejected = $renderer->render(
     'TICKET_RESUELTO_TOTAL',
-    $builder->build('TICKET_RESUELTO_TOTAL', $ticket('RECHAZADO'), [$line(1, 'RECHAZADA'), $line(2, 'RECHAZADA')], 0)
+    $builder->build('TICKET_RESUELTO_TOTAL', $ticket('RECHAZADO'), [$rejectedLineOne, $rejectedLineTwo], 0)
 );
 $partial = $renderer->render(
     'TICKET_RESUELTO_PARCIAL',
@@ -115,6 +123,19 @@ $assert(str_contains($approved->htmlBody, 'Aprobado documentalmente') && str_con
 $assert(str_contains($approved->htmlBody, '/tickets/productos/folio/BO-000901'), 'Full approval folio CTA is missing.');
 $assert(str_contains($approved->textBody, 'Partidas autorizadas') && substr_count($approved->textBody, 'Clave autorizada: QA-PROD-1') === 1, 'Full approval plain text is incomplete.');
 $assert($rejected->subject === '[R-ERP] Ticket BO-000901 rechazado', 'Rejected subject is invalid.');
+$assert(str_contains($rejected->htmlBody, 'Ticket rechazado'), 'Full rejection header title is missing.');
+$assert(str_contains($rejected->htmlBody, 'La solicitud fue revisada y todas sus partidas fueron rechazadas.'), 'Full rejection subtitle is missing.');
+$assert(str_contains($rejected->htmlBody, '>Rechazado<'), 'Human rejected badge is missing.');
+$assert(!str_contains($rejected->htmlBody, '>RECHAZADO<') && !str_contains($rejected->htmlBody, 'TICKET_RESUELTO_TOTAL'), 'Technical full rejection status leaked into HTML.');
+$assert(str_contains($rejected->htmlBody, 'Rechazadas') && str_contains($rejected->htmlBody, 'Total de partidas'), 'Full rejection summary counts are missing.');
+$assert(!str_contains($rejected->htmlBody, 'Aprobadas'), 'Zero approved count should be hidden for full rejection.');
+$assert(!str_contains($rejected->textBody, 'Aprobadas: 0'), 'Zero approved count should be hidden from full rejection plain text.');
+$assert(substr_count($rejected->htmlBody, 'Partidas rechazadas') === 1 && !str_contains($rejected->htmlBody, 'Partidas autorizadas'), 'Full rejection grouping is incorrect.');
+$assert(substr_count($rejected->htmlBody, 'MOTIVO DEL RECHAZO') === 2, 'Full rejection reasons are missing.');
+$assert(str_contains($rejected->htmlBody, 'No cumple con la especificación solicitada.') && str_contains($rejected->htmlBody, 'La información técnica proporcionada es insuficiente.'), 'Full rejection reasons are incomplete.');
+$assert(!str_contains($rejected->htmlBody, 'Datos autorizados') && !str_contains($rejected->htmlBody, 'Clave autorizada'), 'Authorized result fields leaked into rejection cards.');
+$assert(str_contains($rejected->textBody, 'Resultado: Rechazada') && str_contains($rejected->textBody, 'Motivo del rechazo: No cumple con la especificación solicitada.'), 'Full rejection plain text is incomplete.');
+$assert(str_contains($rejected->htmlBody, '/tickets/productos/folio/BO-000901'), 'Full rejection folio CTA is missing.');
 $assert($partial->subject === '[R-ERP] Ticket BO-000901 resuelto parcialmente', 'Partial subject is invalid.');
 $assert(str_contains($partial->htmlBody, 'Ticket resuelto parcialmente'), 'Partial header title is missing.');
 $assert(str_contains($partial->htmlBody, 'Partidas autorizadas'), 'Approved section is missing.');
