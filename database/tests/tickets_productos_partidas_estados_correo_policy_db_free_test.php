@@ -51,7 +51,7 @@ $line = static function (int $number, string $status): array {
         'partida_id' => $number,
         'numero_partida' => $number,
         'descripcion' => 'Producto QA ' . $number,
-        'modelo' => 'QA-MOD-' . $number,
+        'modelo' => 'QA-MOD-' . str_pad((string) $number, 3, '0', STR_PAD_LEFT),
         'marca_texto' => 'Marca QA',
         'proveedor_texto' => 'Proveedor QA',
         'clave_sat_codigo' => '43211731',
@@ -62,12 +62,13 @@ $line = static function (int $number, string $status): array {
         'moneda_nombre' => 'Peso mexicano',
         'costo_sugerido' => '324.00',
         'peso' => '1.23',
-        'lleva_serie' => 0,
-        'observaciones' => null,
+        'lleva_serie' => 1,
+        'observaciones' => $status === 'APROBADA' ? 'Observación QA autorizada' : null,
+        'clave_autorizada' => $status === 'APROBADA' ? 'QA-PROD-1' : null,
         'estado' => $status,
         'item_status' => $status,
         'motivo_rechazo' => $status === 'RECHAZADA' ? 'Motivo QA' : null,
-        'comentario_resolucion' => null,
+        'comentario_resolucion' => $status === 'APROBADA' ? 'Autorización QA confirmada' : null,
         'respuesta_autorizacion' => null,
         'resuelto_at' => '2026-12-03 12:01:00',
     ];
@@ -104,5 +105,11 @@ $assert(str_contains($partial->textBody, 'Partidas rechazadas'), 'Rejected plain
 $assert(str_contains($partial->textBody, 'Motivo: Motivo QA'), 'Rejection reason is missing from plain text.');
 $assert(str_contains($partial->htmlBody, '/tickets/productos/folio/BO-000901'), 'Partial folio CTA is missing.');
 $assert(str_contains($partial->textBody, 'Hola Jesus Guevara'), 'Human greeting is missing from plain text.');
+$assert(str_contains($partial->htmlBody, 'Producto autorizado') && str_contains($partial->htmlBody, 'QA-PROD-1'), 'Authorized product result is missing.');
+$assert(str_contains($partial->htmlBody, 'QA-MOD-001') && str_contains($partial->htmlBody, 'Marca QA') && str_contains($partial->htmlBody, 'Proveedor QA'), 'Approved request details are incomplete.');
+$assert(str_contains($partial->htmlBody, '43211731') && str_contains($partial->htmlBody, 'H87') && str_contains($partial->htmlBody, 'MXN'), 'Approved catalog details are incomplete.');
+$assert(str_contains($partial->htmlBody, '324.00') && str_contains($partial->htmlBody, '1.23') && str_contains($partial->htmlBody, 'Sí'), 'Approved numeric and serial details are incomplete.');
+$assert(str_contains($partial->htmlBody, 'Observación QA') && str_contains($partial->htmlBody, 'RESPUESTA DE APROBACIÓN'), 'Approved observations or response are missing.');
+$assert(str_contains($partial->textBody, 'Producto autorizado: QA-PROD-1') && str_contains($partial->textBody, 'Modelo: QA-MOD-001'), 'Approved plain-text details are incomplete.');
 
 echo "PASS tickets_productos_partidas_estados_correo_policy_db_free\n";

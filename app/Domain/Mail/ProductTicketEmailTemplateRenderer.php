@@ -636,6 +636,10 @@ final class ProductTicketEmailTemplateRenderer
 
         $html = '';
         foreach ($items as $item) {
+            if ($event === 'TICKET_RESUELTO_PARCIAL' && $grouped && (string) $item['item_status'] === 'APROBADA') {
+                $html .= $this->htmlApprovedResolvedItem($item);
+                continue;
+            }
             $tone = match ($item['item_tone']) {
                 'approved' => ['accent' => '#0A7A58', 'bg' => '#EAF8F3'],
                 'rejected' => ['accent' => '#B42318', 'bg' => '#FFF1F0'],
@@ -673,6 +677,35 @@ final class ProductTicketEmailTemplateRenderer
         }
 
         return $html;
+    }
+
+    /** @param array<string, mixed> $item */
+    private function htmlApprovedResolvedItem(array $item): string
+    {
+        $fields = $this->createdLineFields($item);
+        $detailRows = '';
+        foreach (array_chunk($fields, 2) as $row) {
+            $detailRows .= '<tr>';
+            foreach ($row as [$label, $value]) {
+                $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:4px 6px;vertical-align:top"><span style="display:block;margin-bottom:1px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase">' . $this->escape($label) . '</span><strong style="font-size:13px;line-height:1.25;overflow-wrap:anywhere">' . $this->escape($value) . '</strong></td>';
+            }
+            if (count($row) === 1) {
+                $detailRows .= '<td class="item-detail-cell" width="50%" style="padding:4px 6px;vertical-align:top"></td>';
+            }
+            $detailRows .= '</tr>';
+        }
+
+        $reference = $this->optionalText($item['reference'] ?? null, 'items.reference');
+        $product = $reference === null
+            ? ''
+            : '<table role="presentation" width="100%" style="margin:8px 0 10px;background:#EAF8F3;border:1px solid #A7DCC8;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:8px 10px"><span style="display:block;margin-bottom:2px;color:#285C41;font-size:10px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase">Producto autorizado</span><strong style="color:#155B40;font-size:14px;line-height:1.3;overflow-wrap:anywhere">' . $this->escape($reference) . '</strong></td></tr></table>';
+        $response = $this->optionalText($item['response'] ?? null, 'items.response');
+        $responseBlock = $response === null
+            ? ''
+            : '<table role="presentation" width="100%" style="margin-top:10px;border:1px solid #B7DEC4;background:#F2FAF4;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:9px 11px;color:#285C41;line-height:1.45;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:3px;color:#1F7A4D;font-size:10px;letter-spacing:.6px">RESPUESTA DE APROBACIÓN</strong>' . $this->escape($response) . '</td></tr></table>';
+        $description = $this->escape((string) $item['description']);
+
+        return '<table class="partida-card" role="presentation" width="100%" style="margin:0 0 12px;border:1px solid #B7DEC4;border-left:5px solid #0A7A58;border-radius:9px;border-collapse:separate;border-spacing:0;background:#F4F7FB"><tr><td style="padding:12px 14px"><table role="presentation" width="100%" style="border-collapse:collapse;border-spacing:0"><tr><td style="vertical-align:top"><span style="display:block;margin-bottom:2px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase">Partida ' . (int) $item['partida_numero'] . '</span><h3 style="margin:0;font-size:17px;line-height:1.18;overflow-wrap:anywhere">' . $description . '</h3></td><td style="text-align:right;vertical-align:top;padding-left:8px"><span style="display:inline-block;padding:4px 8px;border:1px solid #0A7A58;border-radius:14px;background:#EAF8F3;color:#0A7A58;font-size:10px;font-weight:bold;white-space:nowrap">Autorizada</span></td></tr></table>' . $product . '<table role="presentation" width="100%" style="background:#FFFFFF;border-collapse:collapse;border-spacing:0;table-layout:fixed">' . $detailRows . '</table>' . $responseBlock . '</td></tr></table>';
     }
 
     /** @param list<array<string, mixed>> $items */
@@ -844,13 +877,19 @@ final class ProductTicketEmailTemplateRenderer
                     . $this->sanitizePlainTextValue((string) $item['item_status_label']);
                 $lineFields = $model['event'] === 'TICKET_CREADO'
                     ? $this->createdLineFields($item)
-                    : [
-                        ['Referencia', $item['reference'] ?? null],
-                        ['Unidad SAT', $item['unidad_sat_label'] ?? null],
-                        ['Clave SAT', $item['clave_sat_label'] ?? null],
-                        ['Motivo', $item['reason'] ?? null],
-                        ['Respuesta', $item['response'] ?? null],
-                    ];
+                    : ($model['event'] === 'TICKET_RESUELTO_PARCIAL' && (string) $item['item_status'] === 'APROBADA'
+                        ? array_merge(
+                            [['Producto autorizado', $item['reference'] ?? null]],
+                            $this->createdLineFields($item),
+                            [['Respuesta de aprobación', $item['response'] ?? null]]
+                        )
+                        : [
+                            ['Referencia', $item['reference'] ?? null],
+                            ['Unidad SAT', $item['unidad_sat_label'] ?? null],
+                            ['Clave SAT', $item['clave_sat_label'] ?? null],
+                            ['Motivo', $item['reason'] ?? null],
+                            ['Respuesta', $item['response'] ?? null],
+                        ]);
                 foreach ($lineFields as [$label, $value]) {
                     if (is_string($value) && trim($value) !== '') {
                         $lines[] = $label . ': ' . $this->sanitizePlainTextValue($value);
