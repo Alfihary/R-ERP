@@ -234,15 +234,17 @@ final class ProductTicketEmailTemplateRenderer
                     ? 'Ticket aprobado'
                     : (($payload->ticket['estado'] ?? null) === 'RECHAZADO' ? 'Ticket rechazado' : 'Ticket resuelto'),
                 'status_label' => ($payload->ticket['estado'] ?? null) === 'APROBADO'
-                    ? 'APROBADO'
-                    : (($payload->ticket['estado'] ?? null) === 'RECHAZADO' ? 'RECHAZADO' : 'RESUELTO'),
+                    ? 'Aprobado'
+                    : (($payload->ticket['estado'] ?? null) === 'RECHAZADO' ? 'Rechazado' : 'Resuelto'),
                 'status_tone' => 'success',
                 'summary' => ($payload->ticket['estado'] ?? null) === 'APROBADO'
-                    ? 'Todas las partidas del ticket fueron aprobadas.'
+                    ? 'La solicitud fue revisada y todas sus partidas fueron autorizadas. Consulta los datos autorizados de cada partida a continuación.'
                     : (($payload->ticket['estado'] ?? null) === 'RECHAZADO'
                         ? 'Todas las partidas del ticket fueron rechazadas.'
                         : 'El ticket fue revisado completamente y concluyó su proceso de revisión.'),
-                'section' => 'RESULTADO DEL TICKET',
+                'section' => ($payload->ticket['estado'] ?? null) === 'APROBADO'
+                    ? 'RESULTADO POR PARTIDA'
+                    : 'RESULTADO DEL TICKET',
             ],
             'TICKET_RESUELTO_PARCIAL' => [
                 'title' => 'Ticket resuelto parcialmente',
@@ -318,16 +320,26 @@ final class ProductTicketEmailTemplateRenderer
                 ['label' => 'Fecha', 'value' => $this->formatDateOnly($date, $payload->timezone)],
                 ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
             ];
+            if ($payload->event === 'TICKET_RESUELTO_TOTAL' && ($payload->ticket['estado'] ?? null) === 'APROBADO') {
+                $htmlMetadata = [
+                    ['label' => 'Almacén', 'value' => (string) $payload->ticket['almacen_nombre']],
+                    ['label' => 'Fecha', 'value' => $this->formatDateOnly($date, $payload->timezone)],
+                    ['label' => 'Aprobadas', 'value' => (string) ($payload->ticket['partidas_aprobadas'] ?? 0)],
+                    ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
+                ];
+            }
         }
         if (in_array($payload->event, ['TICKET_RESUELTO_TOTAL', 'TICKET_RESUELTO_PARCIAL'], true)) {
             $metadata[] = [
                 'label' => 'Aprobadas',
                 'value' => (string) ($payload->ticket['partidas_aprobadas'] ?? 0),
             ];
-            $metadata[] = [
-                'label' => 'Rechazadas',
-                'value' => (string) ($payload->ticket['partidas_rechazadas'] ?? 0),
-            ];
+            if (!($payload->event === 'TICKET_RESUELTO_TOTAL' && ($payload->ticket['estado'] ?? null) === 'APROBADO')) {
+                $metadata[] = [
+                    'label' => 'Rechazadas',
+                    'value' => (string) ($payload->ticket['partidas_rechazadas'] ?? 0),
+                ];
+            }
             $metadata[] = ['label' => 'Total', 'value' => (string) $payload->totalItems];
         }
         if ($payload->event === 'TICKET_CANCELADO') {
@@ -356,7 +368,9 @@ final class ProductTicketEmailTemplateRenderer
             $items[] = $item + [
                 'item_status_label' => $payload->event === 'TICKET_RESUELTO_PARCIAL'
                     ? ((string) $item['item_status'] === 'APROBADA' ? 'Autorizada' : 'Rechazada')
-                    : $status['label'],
+                    : ($payload->event === 'TICKET_RESUELTO_TOTAL' && (string) $item['item_status'] === 'APROBADA'
+                        ? 'Aprobado documentalmente'
+                        : $status['label']),
                 'item_tone' => $status['tone'],
             ];
         }
@@ -376,7 +390,9 @@ final class ProductTicketEmailTemplateRenderer
             'event' => $payload->event,
             'subtitle' => $payload->event === 'TICKET_RESUELTO_PARCIAL'
                 ? 'La solicitud fue revisada y contiene partidas autorizadas y rechazadas.'
-                : 'Notificación automática del sistema',
+                : ($payload->event === 'TICKET_RESUELTO_TOTAL' && ($payload->ticket['estado'] ?? null) === 'APROBADO'
+                    ? 'La solicitud fue revisada y todas sus partidas fueron autorizadas.'
+                    : 'Notificación automática del sistema'),
             'preheader' => $eventContent['title'] . ' · ' . $folio . ' · ' . $eventContent['status_label'],
             'folio' => $folio,
             'greeting' => $this->greeting($payload),
@@ -533,7 +549,7 @@ final class ProductTicketEmailTemplateRenderer
                 : 'Mostrando ' . count($model['items']) . ' de ' . (int) $model['total_items'] . ' partidas. Consulta el ticket completo en R-ERP.') . '</p>'
             : '';
         $itemsHeading = $model['items'] !== []
-            ? '<table role="presentation" width="100%" style="margin:2px 0 12px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . ($model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : ($model['event'] === 'TICKET_RESUELTO_PARCIAL' ? 'RESULTADO POR PARTIDA' : 'PARTIDAS DEL TICKET')) . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
+            ? '<table role="presentation" width="100%" style="margin:2px 0 12px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . ($model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : (in_array($model['event'], ['TICKET_RESUELTO_PARCIAL', 'TICKET_RESUELTO_TOTAL'], true) && $model['status_label'] === 'Aprobado' ? 'RESULTADO POR PARTIDA' : ($model['event'] === 'TICKET_RESUELTO_PARCIAL' ? 'RESULTADO POR PARTIDA' : 'PARTIDAS DEL TICKET'))) . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
             : '';
 
         $preheader = '<div style="display:none!important;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;font-size:1px;line-height:1px">' . $this->escape($model['preheader']) . '</div>';
@@ -545,7 +561,7 @@ final class ProductTicketEmailTemplateRenderer
         return '<!doctype html>' . "\n"
             . '<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
             . '<title>' . $this->escape($model['title']) . '</title>'
-            . '<style>@media only screen and (max-width:600px){html,body{width:100%!important;min-width:0!important}body{overflow-x:hidden!important}.mail-shell{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;table-layout:fixed!important;border-radius:0!important}.mail-shell table{width:100%!important;max-width:100%!important;table-layout:fixed!important}.mail-pad{padding:24px 18px!important;overflow-wrap:anywhere!important}.mail-pad p{max-width:100%!important;overflow-wrap:anywhere!important;word-break:break-word!important}.head-cell{display:block!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;text-align:left!important;word-break:break-word!important}.head-cell h1{font-size:24px!important;word-break:break-word!important;overflow-wrap:anywhere!important}.data-cell{display:block!important;width:auto!important;border-right:0!important}.summary-cell{display:block!important;width:100%!important;max-width:100%!important;padding:4px 0!important;box-sizing:border-box!important}.summary-cell table{width:100%!important;max-width:100%!important}.summary-cell tr{display:block!important;width:100%!important}.cta{display:block!important;width:auto!important}.partida-card{width:100%!important;max-width:100%!important;table-layout:fixed!important;border-left-width:4px!important}.partida-card td{max-width:100%!important;overflow-wrap:anywhere!important}.partida-card span{white-space:normal!important}.partida-card > tbody > tr > td > table tr{display:block!important}.partida-card > tbody > tr > td > table tr > td{display:block!important;width:100%!important;text-align:left!important;padding-left:0!important}.item-detail-cell{display:block!important;width:auto!important;border-right:0!important;border-bottom:1px solid #CBD7E6!important}}</style>'
+            . '<style>@media only screen and (max-width:600px){html,body{width:100%!important;min-width:0!important}body{overflow-x:hidden!important}.mail-shell{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;table-layout:fixed!important;border-radius:0!important}.mail-shell table{width:100%!important;max-width:100%!important;table-layout:fixed!important}.mail-pad{padding:24px 18px!important;overflow-wrap:anywhere!important}.mail-pad p{max-width:100%!important;overflow-wrap:anywhere!important;word-break:break-word!important}.head-cell{display:block!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;text-align:left!important;word-break:break-word!important}.head-cell h1{font-size:24px!important;word-break:break-word!important;overflow-wrap:anywhere!important}.data-cell{display:block!important;width:auto!important;border-right:0!important}.summary-cell{display:block!important;width:100%!important;max-width:100%!important;padding:4px 0!important;box-sizing:border-box!important}.summary-cell > table{width:100%!important;max-width:100%!important}.summary-cell > table > tbody > tr > td{display:block!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important}.summary-cell table{width:100%!important;max-width:100%!important}.summary-cell tr{display:block!important;width:100%!important}.cta{display:block!important;width:auto!important}.partida-card{width:100%!important;max-width:100%!important;table-layout:fixed!important;border-left-width:4px!important}.partida-card td{max-width:100%!important;overflow-wrap:anywhere!important}.partida-card span{white-space:normal!important}.partida-card > tbody > tr > td > table tr{display:block!important}.partida-card > tbody > tr > td > table tr > td{display:block!important;width:100%!important;text-align:left!important;padding-left:0!important}.item-detail-cell{display:block!important;width:auto!important;border-right:0!important;border-bottom:1px solid #CBD7E6!important}}</style>'
             . '</head><body style="margin:0;padding:0;background:#E7EDF6;color:#152238;font-family:Arial,Helvetica,sans-serif">'
             . $preheader
             . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:100%;table-layout:fixed;background:#E7EDF6"><tr><td align="center" style="padding:24px 8px;max-width:100%;overflow:hidden">'
@@ -639,6 +655,12 @@ final class ProductTicketEmailTemplateRenderer
             return $this->htmlCreatedItems($items);
         }
 
+        if ($event === 'TICKET_RESUELTO_TOTAL' && !$grouped
+            && count(array_filter($items, static fn (array $item): bool => (string) $item['item_status'] === 'APROBADA')) === count($items)) {
+            return '<p style="margin:4px 0 8px;color:#285C41;font-size:12px;font-weight:bold">Partidas autorizadas</p>'
+                . $this->htmlItems($items, $event, true);
+        }
+
         if ($event === 'TICKET_RESUELTO_PARCIAL' && !$grouped) {
             $approved = array_values(array_filter(
                 $items,
@@ -663,7 +685,9 @@ final class ProductTicketEmailTemplateRenderer
 
         $html = '';
         foreach ($items as $item) {
-            if ($event === 'TICKET_RESUELTO_PARCIAL' && $grouped && (string) $item['item_status'] === 'APROBADA') {
+            if (in_array($event, ['TICKET_RESUELTO_TOTAL', 'TICKET_RESUELTO_PARCIAL'], true)
+                && $grouped
+                && (string) $item['item_status'] === 'APROBADA') {
                 $html .= $this->htmlApprovedResolvedItem($item);
                 continue;
             }
@@ -893,7 +917,7 @@ final class ProductTicketEmailTemplateRenderer
             $lines[] = $model['event'] === 'TICKET_CREADO'
                 ? 'PARTIDAS SOLICITADAS'
                 : ($model['event'] === 'TICKET_RESUELTO_PARCIAL' ? 'RESULTADO POR PARTIDA' : 'PARTIDAS DEL TICKET');
-            $groups = $model['event'] === 'TICKET_RESUELTO_PARCIAL'
+            $groups = in_array($model['event'], ['TICKET_RESUELTO_TOTAL', 'TICKET_RESUELTO_PARCIAL'], true)
                 ? [
                     'Partidas autorizadas' => array_values(array_filter($model['items'], static fn (array $item): bool => (string) $item['item_status'] === 'APROBADA')),
                     'Partidas rechazadas' => array_values(array_filter($model['items'], static fn (array $item): bool => (string) $item['item_status'] === 'RECHAZADA')),
@@ -917,7 +941,8 @@ final class ProductTicketEmailTemplateRenderer
                     . $this->sanitizePlainTextValue((string) $item['item_status_label']);
                 $lineFields = $model['event'] === 'TICKET_CREADO'
                     ? $this->createdLineFields($item)
-                    : ($model['event'] === 'TICKET_RESUELTO_PARCIAL' && (string) $item['item_status'] === 'APROBADA'
+                    : (in_array($model['event'], ['TICKET_RESUELTO_TOTAL', 'TICKET_RESUELTO_PARCIAL'], true)
+                        && (string) $item['item_status'] === 'APROBADA'
                         ? [
                             ['Resultado', 'Aprobado documentalmente'],
                             ['Unidad SAT autorizada', $item['authorized_unit_sat_label'] ?? null],

@@ -64,16 +64,22 @@ $line = static function (int $number, string $status): array {
         'peso' => '1.23',
         'lleva_serie' => 1,
         'observaciones' => $status === 'APROBADA' ? 'Observación QA autorizada' : null,
-        'clave_autorizada' => $status === 'APROBADA' ? 'QA-PROD-1' : null,
-        'descripcion_autorizada' => $status === 'APROBADA' ? 'Analizador QA autorizado para captura en catálogo' : null,
+        'clave_autorizada' => $status === 'APROBADA' ? 'QA-PROD-' . $number : null,
+        'descripcion_autorizada' => $status === 'APROBADA'
+            ? ($number === 1 ? 'Analizador QA autorizado para captura en catálogo' : 'Controlador QA autorizado para captura en catálogo')
+            : null,
         'unidad_sat_autorizada_codigo' => $status === 'APROBADA' ? 'H87' : null,
         'unidad_sat_autorizada_nombre' => $status === 'APROBADA' ? 'Pieza' : null,
-        'clave_sat_autorizada_codigo' => $status === 'APROBADA' ? '43211731' : null,
-        'clave_sat_autorizada_descripcion' => $status === 'APROBADA' ? 'Analizador de datos' : null,
+        'clave_sat_autorizada_codigo' => $status === 'APROBADA' ? ($number === 1 ? '43211731' : '39121004') : null,
+        'clave_sat_autorizada_descripcion' => $status === 'APROBADA'
+            ? ($number === 1 ? 'Analizador de datos' : 'Fuentes de alimentación')
+            : null,
         'estado' => $status,
         'item_status' => $status,
         'motivo_rechazo' => $status === 'RECHAZADA' ? 'Motivo QA' : null,
-        'comentario_resolucion' => $status === 'APROBADA' ? 'Autorización QA confirmada' : null,
+        'comentario_resolucion' => $status === 'APROBADA'
+            ? ($number === 1 ? 'Autorización QA confirmada' : 'Partida autorizada documentalmente')
+            : null,
         'respuesta_autorizacion' => null,
         'resuelto_at' => '2026-12-03 12:01:00',
     ];
@@ -96,6 +102,18 @@ $assert(str_contains($serviceSource, "'TICKET_RESUELTO_PARCIAL'"), 'Partial aggr
 $assert(str_contains($serviceSource, "'TICKET_RESUELTO_TOTAL'"), 'Total aggregate notification is missing.');
 $assert(!str_contains($serviceSource, "elseif (\$event === 'PARTIDA_RECHAZADA')"), 'Intermediate rejection notification is still wired.');
 $assert($approved->subject === '[R-ERP] Ticket BO-000901 aprobado', 'Approved subject is invalid.');
+$assert(str_contains($approved->htmlBody, 'Ticket aprobado'), 'Full approval header title is missing.');
+$assert(str_contains($approved->htmlBody, 'La solicitud fue revisada y todas sus partidas fueron autorizadas.'), 'Full approval subtitle is missing.');
+$assert(str_contains($approved->htmlBody, '>Aprobado<'), 'Human approved badge is missing.');
+$assert(!str_contains($approved->htmlBody, '>APROBADO<') && !str_contains($approved->htmlBody, 'TICKET_RESUELTO_TOTAL'), 'Technical full approval status leaked into HTML.');
+$assert(str_contains($approved->htmlBody, 'Aprobadas') && str_contains($approved->htmlBody, 'Total de partidas'), 'Full approval summary counts are missing.');
+$assert(!str_contains($approved->htmlBody, 'Rechazadas'), 'Zero rejected count should be hidden for full approval.');
+$assert(!str_contains($approved->textBody, 'Rechazadas: 0'), 'Zero rejected count should be hidden from full approval plain text.');
+$assert(substr_count($approved->htmlBody, 'Datos autorizados') === 2, 'Full approval must render two authorized result cards.');
+$assert(substr_count($approved->htmlBody, 'Partidas autorizadas') === 1 && !str_contains($approved->htmlBody, 'Partidas rechazadas'), 'Full approval grouping is incorrect.');
+$assert(str_contains($approved->htmlBody, 'Aprobado documentalmente') && str_contains($approved->textBody, 'Resultado: Aprobado documentalmente'), 'Full approval documentary result is missing.');
+$assert(str_contains($approved->htmlBody, '/tickets/productos/folio/BO-000901'), 'Full approval folio CTA is missing.');
+$assert(str_contains($approved->textBody, 'Partidas autorizadas') && substr_count($approved->textBody, 'Clave autorizada: QA-PROD-1') === 1, 'Full approval plain text is incomplete.');
 $assert($rejected->subject === '[R-ERP] Ticket BO-000901 rechazado', 'Rejected subject is invalid.');
 $assert($partial->subject === '[R-ERP] Ticket BO-000901 resuelto parcialmente', 'Partial subject is invalid.');
 $assert(str_contains($partial->htmlBody, 'Ticket resuelto parcialmente'), 'Partial header title is missing.');
