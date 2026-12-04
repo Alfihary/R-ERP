@@ -116,6 +116,8 @@ $assert(str_contains($partial->htmlBody, 'Clave autorizada') && str_contains($pa
 $assert(str_contains($partial->htmlBody, 'Descripción autorizada') && str_contains($partial->htmlBody, 'Analizador QA autorizado para captura en catálogo'), 'Authorized description is missing.');
 $assert(str_contains($partial->htmlBody, 'Unidad SAT') && str_contains($partial->htmlBody, 'H87') && str_contains($partial->htmlBody, 'Clave SAT') && str_contains($partial->htmlBody, '43211731'), 'Authorized SAT data is incomplete.');
 $assert(str_contains($partial->htmlBody, '>RESPUESTA<') && str_contains($partial->htmlBody, 'Autorización QA confirmada'), 'Approval response is missing.');
+$assert(str_contains($partial->htmlBody, 'font-size:12px;line-height:1.4;overflow-wrap:anywhere') && str_contains($partial->htmlBody, 'padding:8px 10px'), 'Approval response tone is not compact enough.');
+$assert((bool) preg_match('/<tr>.*Aprobadas.*Rechazadas.*Total de partidas.*<\/tr>/s', $partial->htmlBody), 'Resolution summary counts are not aligned in one desktop row.');
 $assert(!str_contains($partial->htmlBody, '>Producto autorizado<'), 'Master product label must not be used.');
 $assert(!str_contains($partial->htmlBody, 'QA-MOD-001') && !str_contains($partial->htmlBody, 'Marca QA') && !str_contains($partial->htmlBody, 'Proveedor QA'), 'Requested-only fields leaked into approved result card.');
 $assert(!str_contains($partial->htmlBody, 'MXN') && !str_contains($partial->htmlBody, '324.00') && !str_contains($partial->htmlBody, '1.23') && !str_contains($partial->htmlBody, 'Sí') && !str_contains($partial->htmlBody, 'Observación QA'), 'Requested-only financial or descriptive fields leaked into approved result card.');

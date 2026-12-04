@@ -587,17 +587,24 @@ final class ProductTicketEmailTemplateRenderer
         }
 
         $rows = '';
-        $rowGroups = count($metadata) === 3 ? [$metadata] : array_chunk($metadata, 2);
+        $isResolutionSummary = count($metadata) === 5
+            && strtolower($metadata[2]['label']) === 'aprobadas'
+            && strtolower($metadata[3]['label']) === 'rechazadas'
+            && strtolower($metadata[4]['label']) === 'total de partidas';
+        $rowGroups = $isResolutionSummary
+            ? [array_slice($metadata, 0, 2), array_slice($metadata, 2)]
+            : array_chunk($metadata, 2);
         foreach ($rowGroups as $row) {
             $rows .= '<tr>';
+            $cellWidth = count($row) === 3 ? '33.333%' : '50%';
             foreach ($row as $entry) {
                 $isTotal = strtolower($entry['label']) === 'total de partidas';
                 $background = $isTotal ? '#EAF4FF' : '#F4F7FB';
                 $border = $isTotal ? '#9DC8EF' : '#D9E2EC';
-                $rows .= '<td class="summary-cell" width="50%" style="padding:4px;vertical-align:top"><table role="presentation" width="100%" style="border-collapse:separate;border-spacing:0"><tr><td style="padding:12px 13px;background:' . $background . ';border:1px solid ' . $border . ';border-radius:8px;vertical-align:top"><span style="display:block;margin-bottom:5px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.7px;text-transform:uppercase">' . $this->escape($entry['label']) . '</span><strong style="display:block;color:#152238;font-size:15px;line-height:1.35;overflow-wrap:anywhere">' . $this->escape($entry['value']) . '</strong></td></tr></table></td>';
+                $rows .= '<td class="summary-cell" width="' . $cellWidth . '" style="width:' . $cellWidth . ';padding:4px;vertical-align:top"><table role="presentation" width="100%" style="border-collapse:separate;border-spacing:0"><tr><td style="padding:12px 13px;background:' . $background . ';border:1px solid ' . $border . ';border-radius:8px;vertical-align:top"><span style="display:block;margin-bottom:5px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.7px;text-transform:uppercase">' . $this->escape($entry['label']) . '</span><strong style="display:block;color:#152238;font-size:15px;line-height:1.35;overflow-wrap:anywhere">' . $this->escape($entry['value']) . '</strong></td></tr></table></td>';
             }
             if (count($row) === 1) {
-                $rows .= '<td class="summary-cell" width="50%" style="padding:4px;vertical-align:top"></td>';
+                $rows .= '<td class="summary-cell" width="50%" style="width:50%;padding:4px;vertical-align:top"></td>';
             }
             $rows .= '</tr>';
         }
@@ -715,7 +722,7 @@ final class ProductTicketEmailTemplateRenderer
         $response = $this->optionalText($item['response'] ?? null, 'items.response');
         $responseBlock = $response === null
             ? ''
-            : '<table role="presentation" width="100%" style="margin-top:10px;border:1px solid #B7DEC4;background:#F2FAF4;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:9px 11px;color:#285C41;line-height:1.45;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:3px;color:#1F7A4D;font-size:10px;letter-spacing:.6px">RESPUESTA</strong>' . $this->escape($response) . '</td></tr></table>';
+            : '<table role="presentation" width="100%" style="margin-top:10px;border:1px solid #B7DEC4;background:#F2FAF4;border-radius:6px;border-collapse:separate;border-spacing:0"><tr><td style="padding:8px 10px;color:#285C41;font-size:12px;line-height:1.4;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:2px;color:#1F7A4D;font-size:10px;letter-spacing:.6px">RESPUESTA</strong>' . $this->escape($response) . '</td></tr></table>';
         $description = $this->escape((string) $item['description']);
 
         return '<table class="partida-card" role="presentation" width="100%" style="margin:0 0 12px;border:1px solid #B7DEC4;border-left:5px solid #0A7A58;border-radius:9px;border-collapse:separate;border-spacing:0;background:#F4F7FB"><tr><td style="padding:12px 14px"><table role="presentation" width="100%" style="border-collapse:collapse;border-spacing:0"><tr><td style="vertical-align:top"><span style="display:block;margin-bottom:2px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase">Partida ' . (int) $item['partida_numero'] . '</span><h3 style="margin:0;font-size:17px;line-height:1.18;overflow-wrap:anywhere">' . $description . '</h3></td><td style="text-align:right;vertical-align:top;padding-left:8px"><span style="display:inline-block;padding:4px 8px;border:1px solid #0A7A58;border-radius:14px;background:#EAF8F3;color:#0A7A58;font-size:10px;font-weight:bold;white-space:nowrap">Autorizada</span></td></tr></table><table role="presentation" width="100%" style="margin:8px 0 3px;border-collapse:collapse;border-spacing:0"><tr><td style="font-size:10px;font-weight:bold;letter-spacing:.7px;color:#527064;text-transform:uppercase">Resultado</td><td></td></tr></table>' . $resultBlock . $authorizedBlock . $responseBlock . '</td></tr></table>';
