@@ -131,6 +131,7 @@ $assert(str_contains($rejected->htmlBody, 'Rechazadas') && str_contains($rejecte
 $assert(!str_contains($rejected->htmlBody, 'Aprobadas'), 'Zero approved count should be hidden for full rejection.');
 $assert(!str_contains($rejected->textBody, 'Aprobadas: 0'), 'Zero approved count should be hidden from full rejection plain text.');
 $assert(substr_count($rejected->htmlBody, 'Partidas rechazadas') === 1 && !str_contains($rejected->htmlBody, 'Partidas autorizadas'), 'Full rejection grouping is incorrect.');
+$assert(substr_count($rejected->htmlBody, 'RESULTADO POR PARTIDA') === 1, 'Full rejection result heading is duplicated.');
 $assert(substr_count($rejected->htmlBody, 'MOTIVO DEL RECHAZO') === 2, 'Full rejection reasons are missing.');
 $assert(str_contains($rejected->htmlBody, 'No cumple con la especificación solicitada.') && str_contains($rejected->htmlBody, 'La información técnica proporcionada es insuficiente.'), 'Full rejection reasons are incomplete.');
 $assert(!str_contains($rejected->htmlBody, 'Datos autorizados') && !str_contains($rejected->htmlBody, 'Clave autorizada'), 'Authorized result fields leaked into rejection cards.');

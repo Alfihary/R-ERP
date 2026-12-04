@@ -244,7 +244,7 @@ final class ProductTicketEmailTemplateRenderer
                         : 'El ticket fue revisado completamente y concluyó su proceso de revisión.'),
                 'section' => ($payload->ticket['estado'] ?? null) === 'APROBADO'
                     ? 'RESULTADO POR PARTIDA'
-                    : (($payload->ticket['estado'] ?? null) === 'RECHAZADO' ? 'RESULTADO POR PARTIDA' : 'RESULTADO DEL TICKET'),
+                    : (($payload->ticket['estado'] ?? null) === 'RECHAZADO' ? '' : 'RESULTADO DEL TICKET'),
             ],
             'TICKET_RESUELTO_PARCIAL' => [
                 'title' => 'Ticket resuelto parcialmente',
@@ -565,6 +565,9 @@ final class ProductTicketEmailTemplateRenderer
         $itemsHeading = $model['items'] !== []
             ? '<table role="presentation" width="100%" style="margin:2px 0 12px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . ($model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : (in_array($model['event'], ['TICKET_RESUELTO_PARCIAL', 'TICKET_RESUELTO_TOTAL'], true) && in_array($model['status_label'], ['Aprobado', 'Rechazado', 'Resuelto parcialmente'], true) ? 'RESULTADO POR PARTIDA' : 'PARTIDAS DEL TICKET')) . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
             : '';
+        $sectionHeading = trim((string) $model['html_section']) === ''
+            ? ''
+            : '<table role="presentation" width="100%" style="margin:0 0 18px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . $this->escape((string) $model['html_section']) . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>';
 
         $preheader = '<div style="display:none!important;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;font-size:1px;line-height:1px">' . $this->escape($model['preheader']) . '</div>';
         $ctaFallback = '<p style="margin:12px 0 0;text-align:center;color:#465B74;font-size:12px;line-height:1.45">Si el botón no funciona, abre este enlace:<br><a href="' . $this->escape($model['cta_url']) . '" style="color:#14579B;overflow-wrap:anywhere">' . $this->escape($model['cta_url']) . '</a></p>';
@@ -585,7 +588,7 @@ final class ProductTicketEmailTemplateRenderer
             . '<td class="head-cell" width="40%" style="padding:' . $headerFolioPadding . ';color:#FFFFFF;text-align:right;vertical-align:top"><p style="' . $headerFolioMargin . ';font-size:24px;line-height:1.2;font-weight:bold;white-space:nowrap;word-break:normal;overflow-wrap:normal">' . $this->escape($model['folio']) . '</p><span style="' . $badgeStyle . '">' . $this->escape($model['status_label']) . '</span></td>'
             . '</tr></table></td></tr>' . $headerStripe
             . '<tr><td class="mail-pad" style="padding:30px 28px"><h2 style="margin:0 0 12px;font-size:22px;line-height:1.3">' . $this->escape($model['greeting']) . '</h2><p style="margin:0 0 24px;color:#465B74;line-height:1.55">' . $this->escape($model['summary']) . '</p>'
-            . '<table role="presentation" width="100%" style="margin:0 0 18px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . $this->escape($model['html_section']) . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
+            . $sectionHeading
             . $metadata . $itemsHeading . $items . $attachments . $note . $truncated
             . '<table role="presentation" width="100%" style="margin-top:26px"><tr><td align="center"><a class="cta" aria-label="Ver ticket" href="' . $this->escape($model['cta_url']) . '" style="display:inline-block;padding:13px 30px;background:#14579B;color:#FFFFFF;text-decoration:none;font-weight:bold;border-radius:7px">' . $this->escape($model['cta_label']) . '</a>' . $ctaFallback . '</td></tr></table>'
             . '</td></tr><tr><td style="padding:20px 24px;border-top:1px solid #CBD7E6;background:#F4F7FB;text-align:center;color:#465B74;font-size:12px;line-height:1.55"><strong style="color:#152238">' . $this->escape($model['system_name']) . ' · Correo automático</strong><br><span>' . $this->escape($model['footer']) . '</span>' . $footerNote . '</td></tr>'
