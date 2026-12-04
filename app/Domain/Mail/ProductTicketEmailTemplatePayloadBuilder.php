@@ -163,6 +163,16 @@ final readonly class ProductTicketEmailTemplatePayloadBuilder
                     'items.partida_numero'
                 ),
                 'reference' => $this->nullableText($line['clave_autorizada'] ?? null),
+                'authorized_key' => $this->nullableText($line['clave_autorizada'] ?? null),
+                'authorized_description' => $this->nullableText($line['descripcion_autorizada'] ?? null),
+                'authorized_unit_sat_label' => $this->catalogLabel(
+                    $line['unidad_sat_autorizada_codigo'] ?? null,
+                    $line['unidad_sat_autorizada_nombre'] ?? null
+                ),
+                'authorized_sat_key_label' => $this->catalogLabel(
+                    $line['clave_sat_autorizada_codigo'] ?? null,
+                    $line['clave_sat_autorizada_descripcion'] ?? null
+                ),
                 'description' => $this->text($line['descripcion'] ?? null),
                 'modelo' => $this->nullableText($line['modelo'] ?? null),
                 'marca' => $this->nullableText($line['marca_texto'] ?? null),
