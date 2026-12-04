@@ -105,6 +105,15 @@ $partial = $renderer->render(
     'TICKET_RESUELTO_PARCIAL',
     $builder->build('TICKET_RESUELTO_PARCIAL', $ticket('RESUELTO_PARCIAL'), [$line(1, 'APROBADA'), $line(2, 'RECHAZADA')], 0)
 );
+$cancelledTicket = $ticket('CANCELADO');
+$cancelledTicket['folio'] = 'BO-000904';
+$cancelledTicket['cancelado_at'] = '2026-12-04 14:00:00';
+$cancelledTicket['motivo_cancelacion'] = 'Solicitud cancelada porque ya no se requiere el alta del producto.';
+$cancelledTicket['cancelado_por_username'] = 'admin.qa';
+$cancelled = $renderer->render(
+    'TICKET_CANCELADO',
+    $builder->build('TICKET_CANCELADO', $cancelledTicket, [$line(1, 'EN_REVISION'), $line(2, 'EN_REVISION')], 0)
+);
 
 $assert(str_contains($serviceSource, "'TICKET_RESUELTO_PARCIAL'"), 'Partial aggregate notification is missing.');
 $assert(str_contains($serviceSource, "'TICKET_RESUELTO_TOTAL'"), 'Total aggregate notification is missing.');
@@ -165,5 +174,15 @@ $assert(!str_contains($partial->htmlBody, 'QA-MOD-001') && !str_contains($partia
 $assert(!str_contains($partial->htmlBody, 'MXN') && !str_contains($partial->htmlBody, '324.00') && !str_contains($partial->htmlBody, '1.23') && !str_contains($partial->htmlBody, 'Sí') && !str_contains($partial->htmlBody, 'Observación QA'), 'Requested-only financial or descriptive fields leaked into approved result card.');
 $assert(str_contains($partial->textBody, 'Resultado: Aprobado documentalmente') && str_contains($partial->textBody, 'Clave autorizada: QA-PROD-1') && str_contains($partial->textBody, 'Descripción autorizada: Analizador QA autorizado para captura en catálogo'), 'Authorized plain-text result is incomplete.');
 $assert(!str_contains($partial->textBody, 'Modelo: QA-MOD-001') && !str_contains($partial->textBody, 'Moneda: MXN') && !str_contains($partial->textBody, 'Costo: 324.00'), 'Requested-only fields leaked into approved plain text.');
+$assert($cancelled->subject === '[R-ERP] Ticket BO-000904 cancelado', 'Cancelled subject is invalid.');
+$assert(str_contains($cancelled->htmlBody, 'Ticket cancelado') && str_contains($cancelled->htmlBody, '>Cancelado<'), 'Cancelled header is missing.');
+$assert(str_contains($cancelled->htmlBody, 'La solicitud fue cancelada y ya no continuará con el proceso de revisión.'), 'Cancelled summary is missing.');
+$assert(str_contains($cancelled->htmlBody, 'Almacén'), 'Cancelled warehouse metadata is incomplete.');
+$assert(str_contains($cancelled->htmlBody, 'Fecha'), 'Cancelled date metadata is incomplete.');
+$assert(str_contains($cancelled->htmlBody, 'PARTIDAS') && str_contains($cancelled->htmlBody, '>2<'), 'Cancelled total metadata is incomplete.');
+$assert(!str_contains($cancelled->htmlBody, 'Aprobadas') && !str_contains($cancelled->htmlBody, 'Rechazadas') && !str_contains($cancelled->htmlBody, 'RESULTADO POR PARTIDA'), 'Resolution sections leaked into cancelled email.');
+$assert(str_contains($cancelled->htmlBody, 'MOTIVO DE LA CANCELACIÓN') && str_contains($cancelled->htmlBody, 'Solicitud cancelada porque ya no se requiere el alta del producto.'), 'Cancellation reason block is missing.');
+$assert(str_contains($cancelled->textBody, 'Motivo de cancelación: Solicitud cancelada porque ya no se requiere el alta del producto.'), 'Cancellation reason is missing from plain text.');
+$assert(str_contains($cancelled->htmlBody, '/tickets/productos/folio/BO-000904'), 'Cancelled folio CTA is missing.');
 
 echo "PASS tickets_productos_partidas_estados_correo_policy_db_free\n";

@@ -255,10 +255,12 @@ final class ProductTicketEmailTemplateRenderer
             ],
             'TICKET_CANCELADO' => [
                 'title' => 'Ticket cancelado',
-                'status_label' => 'CANCELADO',
+                'status_label' => 'Cancelado',
                 'status_tone' => 'cancelled',
-                'summary' => 'El ticket fue cancelado y ya no continuará su flujo de revisión.',
-                'section' => 'ESTADO DEL TICKET',
+                'summary' => $payload->ticket['motivo_cancelacion'] ?? null
+                    ? 'La solicitud fue cancelada y ya no continuará con el proceso de revisión. Consulta el motivo de la cancelación a continuación.'
+                    : 'La solicitud fue cancelada y ya no continuará con el proceso de revisión.',
+                'section' => 'CANCELACIÓN DEL TICKET',
             ],
             'COMENTARIO_AGREGADO' => [
                 'title' => 'Nuevo comentario',
@@ -336,6 +338,13 @@ final class ProductTicketEmailTemplateRenderer
                     ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
                 ];
             }
+            if ($payload->event === 'TICKET_CANCELADO') {
+                $htmlMetadata = [
+                    ['label' => 'Almacén', 'value' => (string) $payload->ticket['almacen_nombre']],
+                    ['label' => 'Fecha', 'value' => $this->formatDateOnly($date, $payload->timezone)],
+                    ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
+                ];
+            }
         }
         if (in_array($payload->event, ['TICKET_RESUELTO_TOTAL', 'TICKET_RESUELTO_PARCIAL'], true)) {
             $metadata[] = [
@@ -351,6 +360,11 @@ final class ProductTicketEmailTemplateRenderer
             $metadata[] = ['label' => 'Total', 'value' => (string) $payload->totalItems];
         }
         if ($payload->event === 'TICKET_CANCELADO') {
+            $metadata = [
+                ['label' => 'Almacén', 'value' => (string) $payload->ticket['almacen_nombre']],
+                ['label' => 'Fecha', 'value' => $this->formatDateOnly($payload->ticket['cancelled_at'], $payload->timezone)],
+                ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
+            ];
             $metadata[] = [
                 'label' => 'Cancelado',
                 'value' => $this->formatDate($payload->ticket['cancelled_at'], $payload->timezone),
@@ -404,7 +418,9 @@ final class ProductTicketEmailTemplateRenderer
                     ? 'La solicitud fue revisada y todas sus partidas fueron autorizadas.'
                     : ($payload->event === 'TICKET_RESUELTO_TOTAL' && ($payload->ticket['estado'] ?? null) === 'RECHAZADO'
                         ? 'La solicitud fue revisada y todas sus partidas fueron rechazadas.'
-                        : 'Notificación automática del sistema')),
+                        : ($payload->event === 'TICKET_CANCELADO'
+                            ? 'La solicitud fue cancelada y ya no continuará con el proceso de revisión.'
+                            : 'Notificación automática del sistema'))),
             'preheader' => $eventContent['title'] . ' · ' . $folio . ' · ' . $eventContent['status_label'],
             'folio' => $folio,
             'greeting' => $this->greeting($payload),
@@ -554,7 +570,7 @@ final class ProductTicketEmailTemplateRenderer
         $note = '';
         if (is_string($model['note']) && trim($model['note']) !== '') {
             $note = $model['event'] === 'TICKET_CANCELADO'
-                ? '<table role="presentation" width="100%" style="margin-top:18px;border:1px solid #EABAB7;background:#FFF0EF;border-radius:8px;border-collapse:separate;border-spacing:0"><tr><td style="padding:12px 14px;color:#713534;line-height:1.5;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:4px;color:#A12727;font-size:11px;letter-spacing:.7px">NOTA DE CANCELACIÓN</strong>' . $this->escape($model['note']) . '</td></tr></table>'
+                ? '<table role="presentation" width="100%" style="margin-top:10px;border:1px solid #EABAB7;background:#FFF0EF;border-radius:8px;border-collapse:separate;border-spacing:0"><tr><td style="padding:8px 10px;color:#713534;font-size:12px;line-height:1.4;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:2px;color:#A12727;font-size:10px;letter-spacing:.6px">MOTIVO DE LA CANCELACIÓN</strong>' . $this->escape($model['note']) . '</td></tr></table>'
                 : '<table role="presentation" width="100%" style="margin-top:20px;border:1px solid #CBD7E6;border-left:5px solid ' . $tone['accent'] . ';background:#F4F7FB"><tr><td style="padding:16px 18px"><strong>Nota</strong><br>' . $this->escape($model['note']) . '</td></tr></table>';
         }
         $truncated = $model['truncated']
@@ -1003,7 +1019,8 @@ final class ProductTicketEmailTemplateRenderer
         }
         if (is_string($model['note']) && trim($model['note']) !== '') {
             $lines[] = '';
-            $lines[] = 'Nota: ' . $this->sanitizePlainTextValue($model['note']);
+            $lines[] = ($model['event'] === 'TICKET_CANCELADO' ? 'Motivo de cancelación: ' : 'Nota: ')
+                . $this->sanitizePlainTextValue($model['note']);
         }
         if ($model['truncated']) {
             $lines[] = '';
