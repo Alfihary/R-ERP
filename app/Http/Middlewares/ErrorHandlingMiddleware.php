@@ -19,7 +19,7 @@ final class ErrorHandlingMiddleware implements Middleware
         try {
             return $next($request);
         } catch (\Throwable $exception) {
-            return $this->errorHandler->render($exception);
+            return $this->errorHandler->render($exception, $request);
         }
     }
 }

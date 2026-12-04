@@ -10,13 +10,15 @@ ini_set('log_errors', '1');
 header_remove('X-Powered-By');
 
 $application = null;
+$request = null;
 
 try {
     $application = require BASE_PATH . '/bootstrap/app.php';
-    $application->run(\App\Core\Request::capture())->send();
+    $request = \App\Core\Request::capture();
+    $application->run($request)->send();
 } catch (\Throwable $exception) {
     if ($application instanceof \App\Core\App) {
-        $application->handleException($exception)->send();
+        $application->handleException($exception, $request)->send();
         return;
     }
 

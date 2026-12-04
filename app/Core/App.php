@@ -29,8 +29,8 @@ final class App
         return $this->debug;
     }
 
-    public function handleException(\Throwable $exception): Response
+    public function handleException(\Throwable $exception, ?Request $request = null): Response
     {
-        return $this->errorHandler->render($exception);
+        return $this->errorHandler->render($exception, $request);
     }
 }
