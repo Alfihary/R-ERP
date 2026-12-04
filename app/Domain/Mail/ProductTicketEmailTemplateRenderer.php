@@ -246,10 +246,10 @@ final class ProductTicketEmailTemplateRenderer
             ],
             'TICKET_RESUELTO_PARCIAL' => [
                 'title' => 'Ticket resuelto parcialmente',
-                'status_label' => 'RESUELTO PARCIALMENTE',
+                'status_label' => 'Resuelto parcialmente',
                 'status_tone' => 'warning',
-                'summary' => 'El ticket concluyó con resultados mixtos: algunas partidas fueron aprobadas y otras requieren corrección.',
-                'section' => 'RESULTADOS DEL TICKET',
+                'summary' => 'La solicitud fue revisada y contiene partidas autorizadas y rechazadas. Revisa el resultado de cada partida a continuación.',
+                'section' => 'RESULTADO POR PARTIDA',
             ],
             'TICKET_CANCELADO' => [
                 'title' => 'Ticket cancelado',
@@ -295,6 +295,8 @@ final class ProductTicketEmailTemplateRenderer
             $htmlMetadata = [
                 ['label' => 'Almacén', 'value' => (string) $payload->ticket['almacen_nombre']],
                 ['label' => 'Fecha', 'value' => $this->formatDateOnly($payload->ticket['created_at'], $payload->timezone)],
+                ['label' => 'Aprobadas', 'value' => (string) ($payload->ticket['partidas_aprobadas'] ?? 0)],
+                ['label' => 'Rechazadas', 'value' => (string) ($payload->ticket['partidas_rechazadas'] ?? 0)],
                 ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
             ];
         }
@@ -334,12 +336,27 @@ final class ProductTicketEmailTemplateRenderer
                 'value' => $this->formatDate($payload->ticket['cancelled_at'], $payload->timezone),
             ];
         }
+        if ($payload->event === 'TICKET_RESUELTO_PARCIAL') {
+            $metadata = array_values(array_filter(
+                $metadata,
+                static fn (array $entry): bool => strtolower($entry['label']) !== 'empresa'
+            ));
+            $htmlMetadata = [
+                ['label' => 'Almacén', 'value' => (string) $payload->ticket['almacen_nombre']],
+                ['label' => 'Fecha', 'value' => $this->formatDateOnly($payload->ticket['created_at'], $payload->timezone)],
+                ['label' => 'Aprobadas', 'value' => (string) ($payload->ticket['partidas_aprobadas'] ?? 0)],
+                ['label' => 'Rechazadas', 'value' => (string) ($payload->ticket['partidas_rechazadas'] ?? 0)],
+                ['label' => 'Total de partidas', 'value' => (string) $payload->totalItems],
+            ];
+        }
 
         $items = [];
         foreach (array_slice($payload->items, 0, self::MAX_ITEMS_RENDERED) as $item) {
             $status = self::ITEM_STATUS[(string) $item['item_status']];
             $items[] = $item + [
-                'item_status_label' => $status['label'],
+                'item_status_label' => $payload->event === 'TICKET_RESUELTO_PARCIAL'
+                    ? ((string) $item['item_status'] === 'APROBADA' ? 'Autorizada' : 'Rechazada')
+                    : $status['label'],
                 'item_tone' => $status['tone'],
             ];
         }
@@ -357,7 +374,9 @@ final class ProductTicketEmailTemplateRenderer
 
         return $eventContent + [
             'event' => $payload->event,
-            'subtitle' => 'Notificación automática del sistema',
+            'subtitle' => $payload->event === 'TICKET_RESUELTO_PARCIAL'
+                ? 'La solicitud fue revisada y contiene partidas autorizadas y rechazadas.'
+                : 'Notificación automática del sistema',
             'preheader' => $eventContent['title'] . ' · ' . $folio . ' · ' . $eventContent['status_label'],
             'folio' => $folio,
             'greeting' => $this->greeting($payload),
@@ -514,7 +533,7 @@ final class ProductTicketEmailTemplateRenderer
                 : 'Mostrando ' . count($model['items']) . ' de ' . (int) $model['total_items'] . ' partidas. Consulta el ticket completo en R-ERP.') . '</p>'
             : '';
         $itemsHeading = $model['items'] !== []
-            ? '<table role="presentation" width="100%" style="margin:2px 0 12px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . ($model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : 'PARTIDAS DEL TICKET') . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
+            ? '<table role="presentation" width="100%" style="margin:2px 0 12px"><tr><td style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#465B74">' . ($model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : ($model['event'] === 'TICKET_RESUELTO_PARCIAL' ? 'RESULTADO POR PARTIDA' : 'PARTIDAS DEL TICKET')) . '</td><td style="border-bottom:1px solid #CBD7E6"></td></tr></table>'
             : '';
 
         $preheader = '<div style="display:none!important;max-height:0;max-width:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;font-size:1px;line-height:1px">' . $this->escape($model['preheader']) . '</div>';
@@ -587,10 +606,32 @@ final class ProductTicketEmailTemplateRenderer
     }
 
     /** @param list<array<string, mixed>> $items */
-    private function htmlItems(array $items, string $event): string
+    private function htmlItems(array $items, string $event, bool $grouped = false): string
     {
         if ($event === 'TICKET_CREADO') {
             return $this->htmlCreatedItems($items);
+        }
+
+        if ($event === 'TICKET_RESUELTO_PARCIAL' && !$grouped) {
+            $approved = array_values(array_filter(
+                $items,
+                static fn (array $item): bool => (string) $item['item_status'] === 'APROBADA'
+            ));
+            $rejected = array_values(array_filter(
+                $items,
+                static fn (array $item): bool => (string) $item['item_status'] === 'RECHAZADA'
+            ));
+            $html = '';
+            if ($approved !== []) {
+                $html .= '<p style="margin:4px 0 8px;color:#285C41;font-size:12px;font-weight:bold">Partidas autorizadas</p>'
+                    . $this->htmlItems($approved, 'TICKET_RESUELTO_PARCIAL', true);
+            }
+            if ($rejected !== []) {
+                $html .= '<p style="margin:14px 0 8px;color:#8A3029;font-size:12px;font-weight:bold">Partidas rechazadas</p>'
+                    . $this->htmlItems($rejected, 'TICKET_RESUELTO_PARCIAL', true);
+            }
+
+            return $html;
         }
 
         $html = '';
@@ -776,8 +817,24 @@ final class ProductTicketEmailTemplateRenderer
         $lines[] = '';
         $lines[] = (string) $model['section'];
         if ($model['items'] !== []) {
-            $lines[] = $model['event'] === 'TICKET_CREADO' ? 'PARTIDAS SOLICITADAS' : 'PARTIDAS DEL TICKET';
-            foreach ($model['items'] as $item) {
+            $lines[] = $model['event'] === 'TICKET_CREADO'
+                ? 'PARTIDAS SOLICITADAS'
+                : ($model['event'] === 'TICKET_RESUELTO_PARCIAL' ? 'RESULTADO POR PARTIDA' : 'PARTIDAS DEL TICKET');
+            $groups = $model['event'] === 'TICKET_RESUELTO_PARCIAL'
+                ? [
+                    'Partidas autorizadas' => array_values(array_filter($model['items'], static fn (array $item): bool => (string) $item['item_status'] === 'APROBADA')),
+                    'Partidas rechazadas' => array_values(array_filter($model['items'], static fn (array $item): bool => (string) $item['item_status'] === 'RECHAZADA')),
+                ]
+                : ['' => $model['items']];
+            foreach ($groups as $groupLabel => $groupItems) {
+                if ($groupItems === []) {
+                    continue;
+                }
+                if ($groupLabel !== '') {
+                    $lines[] = '';
+                    $lines[] = $groupLabel;
+                }
+                foreach ($groupItems as $item) {
                 $lines[] = '';
                 $lines[] = 'Partida '
                     . $this->sanitizePlainTextValue((string) $item['partida_numero'])
@@ -798,6 +855,7 @@ final class ProductTicketEmailTemplateRenderer
                     if (is_string($value) && trim($value) !== '') {
                         $lines[] = $label . ': ' . $this->sanitizePlainTextValue($value);
                     }
+                }
                 }
             }
         }

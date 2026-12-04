@@ -92,5 +92,17 @@ $assert(!str_contains($serviceSource, "elseif (\$event === 'PARTIDA_RECHAZADA')"
 $assert($approved->subject === '[R-ERP] Ticket BO-000901 aprobado', 'Approved subject is invalid.');
 $assert($rejected->subject === '[R-ERP] Ticket BO-000901 rechazado', 'Rejected subject is invalid.');
 $assert($partial->subject === '[R-ERP] Ticket BO-000901 resuelto parcialmente', 'Partial subject is invalid.');
+$assert(str_contains($partial->htmlBody, 'Ticket resuelto parcialmente'), 'Partial header title is missing.');
+$assert(str_contains($partial->htmlBody, 'Partidas autorizadas'), 'Approved section is missing.');
+$assert(str_contains($partial->htmlBody, 'Partidas rechazadas'), 'Rejected section is missing.');
+$assert(str_contains($partial->htmlBody, '>Autorizada<'), 'Human approved status is missing.');
+$assert(str_contains($partial->htmlBody, '>Rechazada<'), 'Human rejected status is missing.');
+$assert(str_contains($partial->htmlBody, 'Motivo QA'), 'Rejection reason is missing.');
+$assert(!str_contains($partial->htmlBody, 'RESUELTO_PARCIAL'), 'Technical partial status leaked into HTML.');
+$assert(str_contains($partial->textBody, 'Partidas autorizadas'), 'Approved plain-text section is missing.');
+$assert(str_contains($partial->textBody, 'Partidas rechazadas'), 'Rejected plain-text section is missing.');
+$assert(str_contains($partial->textBody, 'Motivo: Motivo QA'), 'Rejection reason is missing from plain text.');
+$assert(str_contains($partial->htmlBody, '/tickets/productos/folio/BO-000901'), 'Partial folio CTA is missing.');
+$assert(str_contains($partial->textBody, 'Hola Jesus Guevara'), 'Human greeting is missing from plain text.');
 
 echo "PASS tickets_productos_partidas_estados_correo_policy_db_free\n";
