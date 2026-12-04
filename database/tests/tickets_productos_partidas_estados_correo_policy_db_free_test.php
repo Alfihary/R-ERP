@@ -118,6 +118,8 @@ $assert(str_contains($partial->htmlBody, 'Unidad SAT') && str_contains($partial-
 $assert(str_contains($partial->htmlBody, '>RESPUESTA<') && str_contains($partial->htmlBody, 'Autorización QA confirmada'), 'Approval response is missing.');
 $assert(str_contains($partial->htmlBody, 'font-size:12px;line-height:1.4;overflow-wrap:anywhere') && str_contains($partial->htmlBody, 'padding:8px 10px'), 'Approval response tone is not compact enough.');
 $assert((bool) preg_match('/<tr>.*Aprobadas.*Rechazadas.*Total de partidas.*<\/tr>/s', $partial->htmlBody), 'Resolution summary counts are not aligned in one desktop row.');
+$assert(substr_count($partial->htmlBody, 'width="33.333%"') === 3, 'Resolution summary counts do not use three equal columns.');
+$assert(str_contains($partial->htmlBody, 'MOTIVO DEL RECHAZO</strong>Motivo QA') && substr_count($partial->htmlBody, 'padding:8px 10px;color:#713534;font-size:12px;line-height:1.4') === 1, 'Rejection reason tone is not aligned with the approval response.');
 $assert(!str_contains($partial->htmlBody, '>Producto autorizado<'), 'Master product label must not be used.');
 $assert(!str_contains($partial->htmlBody, 'QA-MOD-001') && !str_contains($partial->htmlBody, 'Marca QA') && !str_contains($partial->htmlBody, 'Proveedor QA'), 'Requested-only fields leaked into approved result card.');
 $assert(!str_contains($partial->htmlBody, 'MXN') && !str_contains($partial->htmlBody, '324.00') && !str_contains($partial->htmlBody, '1.23') && !str_contains($partial->htmlBody, 'Sí') && !str_contains($partial->htmlBody, 'Observación QA'), 'Requested-only financial or descriptive fields leaked into approved result card.');

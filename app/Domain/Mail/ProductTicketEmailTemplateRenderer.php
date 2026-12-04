@@ -586,14 +586,20 @@ final class ProductTicketEmailTemplateRenderer
             return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:-3px -3px 14px;width:calc(100% + 6px);border-collapse:collapse;border-spacing:0;table-layout:fixed"><tr>' . $cells . '</tr></table>';
         }
 
-        $rows = '';
         $isResolutionSummary = count($metadata) === 5
             && strtolower($metadata[2]['label']) === 'aprobadas'
             && strtolower($metadata[3]['label']) === 'rechazadas'
             && strtolower($metadata[4]['label']) === 'total de partidas';
-        $rowGroups = $isResolutionSummary
-            ? [array_slice($metadata, 0, 2), array_slice($metadata, 2)]
-            : array_chunk($metadata, 2);
+        if ($isResolutionSummary) {
+            return '<table role="presentation" width="100%" style="margin:-4px -4px 6px;width:calc(100% + 8px);border-collapse:collapse;border-spacing:0;table-layout:fixed"><tr>'
+                . $this->summaryCells(array_slice($metadata, 0, 2), '50%')
+                . '</tr></table><table role="presentation" width="100%" style="margin:-4px -4px 14px;width:calc(100% + 8px);border-collapse:collapse;border-spacing:0;table-layout:fixed"><tr>'
+                . $this->summaryCells(array_slice($metadata, 2), '33.333%')
+                . '</tr></table>';
+        }
+
+        $rows = '';
+        $rowGroups = array_chunk($metadata, 2);
         foreach ($rowGroups as $row) {
             $rows .= '<tr>';
             $cellWidth = count($row) === 3 ? '33.333%' : '50%';
@@ -601,7 +607,7 @@ final class ProductTicketEmailTemplateRenderer
                 $isTotal = strtolower($entry['label']) === 'total de partidas';
                 $background = $isTotal ? '#EAF4FF' : '#F4F7FB';
                 $border = $isTotal ? '#9DC8EF' : '#D9E2EC';
-                $rows .= '<td class="summary-cell" width="' . $cellWidth . '" style="width:' . $cellWidth . ';padding:4px;vertical-align:top"><table role="presentation" width="100%" style="border-collapse:separate;border-spacing:0"><tr><td style="padding:12px 13px;background:' . $background . ';border:1px solid ' . $border . ';border-radius:8px;vertical-align:top"><span style="display:block;margin-bottom:5px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.7px;text-transform:uppercase">' . $this->escape($entry['label']) . '</span><strong style="display:block;color:#152238;font-size:15px;line-height:1.35;overflow-wrap:anywhere">' . $this->escape($entry['value']) . '</strong></td></tr></table></td>';
+                $rows .= '<td class="summary-cell" width="' . $cellWidth . '" style="width:' . $cellWidth . ';padding:4px;vertical-align:top;box-sizing:border-box"><table role="presentation" width="100%" style="border-collapse:separate;border-spacing:0;table-layout:fixed"><tr><td style="padding:12px 13px;background:' . $background . ';border:1px solid ' . $border . ';border-radius:8px;vertical-align:top"><span style="display:block;margin-bottom:5px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.7px;text-transform:uppercase">' . $this->escape($entry['label']) . '</span><strong style="display:block;color:#152238;font-size:15px;line-height:1.35;overflow-wrap:anywhere">' . $this->escape($entry['value']) . '</strong></td></tr></table></td>';
             }
             if (count($row) === 1) {
                 $rows .= '<td class="summary-cell" width="50%" style="width:50%;padding:4px;vertical-align:top"></td>';
@@ -609,7 +615,21 @@ final class ProductTicketEmailTemplateRenderer
             $rows .= '</tr>';
         }
 
-        return '<table role="presentation" width="100%" style="margin:-4px -4px 14px;width:calc(100% + 8px);border-collapse:collapse;border-spacing:0">' . $rows . '</table>';
+        return '<table role="presentation" width="100%" style="margin:-4px -4px 14px;width:calc(100% + 8px);border-collapse:collapse;border-spacing:0;table-layout:fixed">' . $rows . '</table>';
+    }
+
+    /** @param list<array{label:string,value:string}> $entries */
+    private function summaryCells(array $entries, string $cellWidth): string
+    {
+        $cells = '';
+        foreach ($entries as $entry) {
+            $isTotal = strtolower($entry['label']) === 'total de partidas';
+            $background = $isTotal ? '#EAF4FF' : '#F4F7FB';
+            $border = $isTotal ? '#9DC8EF' : '#D9E2EC';
+            $cells .= '<td class="summary-cell" width="' . $cellWidth . '" style="width:' . $cellWidth . ';padding:4px;vertical-align:top;box-sizing:border-box"><table role="presentation" width="100%" style="border-collapse:separate;border-spacing:0;table-layout:fixed"><tr><td style="padding:12px 13px;background:' . $background . ';border:1px solid ' . $border . ';border-radius:8px;vertical-align:top"><span style="display:block;margin-bottom:5px;color:#64748B;font-size:10px;font-weight:bold;letter-spacing:.7px;text-transform:uppercase">' . $this->escape($entry['label']) . '</span><strong style="display:block;color:#152238;font-size:15px;line-height:1.35;overflow-wrap:anywhere">' . $this->escape($entry['value']) . '</strong></td></tr></table></td>';
+        }
+
+        return $cells;
     }
 
     /** @param list<array<string, mixed>> $items */
@@ -671,7 +691,7 @@ final class ProductTicketEmailTemplateRenderer
             $reason = $this->optionalText($item['reason'] ?? null, 'items.reason');
             $extra = '';
             if ($reason !== null && in_array($event, ['PARTIDA_RECHAZADA', 'TICKET_RESUELTO_PARCIAL'], true) && (string) $item['item_status'] === 'RECHAZADA') {
-                $extra .= '<table role="presentation" width="100%" style="margin-top:14px;border:1px solid #EABAB7;background:#FFF0EF;border-radius:8px;border-collapse:separate;border-spacing:0"><tr><td style="padding:12px 14px;color:#713534;line-height:1.5;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:4px;color:#A12727;font-size:11px;letter-spacing:.7px">MOTIVO DEL RECHAZO</strong>' . $this->escape($reason) . '</td></tr></table>';
+                $extra .= '<table role="presentation" width="100%" style="margin-top:10px;border:1px solid #EABAB7;background:#FFF0EF;border-radius:8px;border-collapse:separate;border-spacing:0"><tr><td style="padding:8px 10px;color:#713534;font-size:12px;line-height:1.4;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:2px;color:#A12727;font-size:10px;letter-spacing:.6px">MOTIVO DEL RECHAZO</strong>' . $this->escape($reason) . '</td></tr></table>';
             }
             if ($response !== null && in_array($event, ['TICKET_RESUELTO_TOTAL', 'PARTIDA_APROBADA', 'TICKET_RESUELTO_PARCIAL'], true) && (string) $item['item_status'] === 'APROBADA') {
                 $extra .= '<table role="presentation" width="100%" style="margin-top:14px;border:1px solid #B7DEC4;background:#EEF9F2;border-radius:8px;border-collapse:separate;border-spacing:0"><tr><td style="padding:12px 14px;color:#285C41;line-height:1.5;overflow-wrap:anywhere"><strong style="display:block;margin-bottom:4px;color:#1F7A4D;font-size:11px;letter-spacing:.7px">RESPUESTA DE APROBACIÓN</strong>' . $this->escape($response) . '</td></tr></table>';
