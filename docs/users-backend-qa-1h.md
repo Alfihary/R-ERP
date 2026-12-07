@@ -44,3 +44,16 @@ No se detectaron bugs backend que requirieran corrección. Un test histórico de
 ## Readiness
 
 `READY_FOR_UI_DESIGN`
+
+## Retry 1 — baseline reconciliado
+
+- Baseline ejecutado: `f41438d456890db6cf039576517e1a3b9cb2a1c8`.
+- `origin/jesus` coincidió con el HEAD local.
+- Los tests DB-free de Usuarios 1B, 1C, 1D, 1E, 1F y 1G pasaron nuevamente.
+- También pasaron los tests DB-free de legacy provider separation, vCard read/write, migration identity, error hardening y mail.
+- La matriz de rutas 1G y los contratos AuthMiddleware, PermissionMiddleware y CSRF global pasaron la revisión estática.
+- PHP lint de Users/Auth/Scope, repositories relacionados, controller, middlewares y bootstrap: PASS.
+- `git diff --check`: PASS.
+- QA sin conexiones MySQL: DML `0`, locks READ `0`, MigrationConnectionProvider `0`.
+- QA sin SMTP y sin mutaciones business persistentes.
+- No se detectaron bugs reproducibles; no hubo correcciones funcionales.
