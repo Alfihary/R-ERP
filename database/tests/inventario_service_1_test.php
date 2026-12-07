@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Inventory\InventoryService;
 use App\Domain\Inventory\InventoryValidationException;
-use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Database\DatabaseTest;
 use App\Infrastructure\Repositories\InventoryRepository;
 
@@ -92,7 +92,7 @@ return new class implements DatabaseTest {
         }
 
         return new InventoryService(
-            new InventoryRepository(new ConnectionProvider($databaseConfig))
+            new InventoryRepository(new WriteConnectionProvider($databaseConfig))
         );
     }
 

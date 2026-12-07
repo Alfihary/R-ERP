@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Database\DatabaseTest;
 use App\Infrastructure\Database\Seed;
 use App\Domain\Audit\AuditService;
@@ -80,8 +81,10 @@ try {
     }
 
     $connection = new ConnectionProvider($databaseConfig);
+    $writeConnection = new WriteConnectionProvider($databaseConfig);
     $pdo = $connection->pdo();
-    $audit = new AuditService(new AuditRepository($connection));
+    $audit = new AuditService(new AuditRepository($connection, $writeConnection));
+    $productRepository = new ProductRepository($connection, $writeConnection);
     $seed = require BASE_PATH
         . '/database/seeds/crud_productos_1_seed_permissions.php';
     $test = require BASE_PATH
@@ -104,7 +107,7 @@ try {
         'db:test' => $test->run($pdo, $expectedDatabase),
         'functional:test' => $functionalTest->run(
             $pdo,
-            new ProductService(new ProductRepository($connection), $audit)
+            new ProductService($productRepository, $audit)
         ),
     };
 
