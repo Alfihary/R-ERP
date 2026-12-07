@@ -45,6 +45,8 @@ final class AdminUserController
             'roles' => $this->roleRepository->activeOptions(),
             'notice' => $this->resultMessage($request),
             'abilities' => $this->abilities(),
+            'canSeePermissions' => $this->can('seguridad.rbac.ver'),
+            'canSeeHistory' => $this->can('auditoria.ver'),
         ], 'Usuarios');
     }
 
@@ -53,7 +55,15 @@ final class AdminUserController
     {
         $id = $this->idFromParams($params);
         $detail = $this->userRead->detail($id);
-        return $detail === null ? $this->notFound() : Response::json(['data' => $detail]);
+        if ($detail === null) {
+            return $this->notFound();
+        }
+        if (!$this->can('seguridad.rbac.ver')) {
+            unset($detail['effective_permissions']);
+        }
+        return $this->wantsJson($request)
+            ? Response::json(['data' => $detail])
+            : $this->renderRead('admin/users/detail', ['detail' => $detail], 'Detalle de usuario');
     }
 
     /** @param array<string,string> $params */
@@ -64,10 +74,13 @@ final class AdminUserController
         if ($detail === null) {
             return $this->notFound();
         }
-        return Response::json([
+        $data = [
             'user_id' => $id,
             'permissions' => $detail['effective_permissions'] ?? [],
-        ]);
+        ];
+        return $this->wantsJson($request)
+            ? Response::json($data)
+            : $this->renderRead('admin/users/permissions', ['detail' => $detail, 'permissions' => $data['permissions']], 'Permisos efectivos');
     }
 
     /** @param array<string,string> $params */
@@ -75,7 +88,12 @@ final class AdminUserController
     {
         $id = $this->idFromParams($params);
         $history = $this->userRead->history($id, $this->historyFilters($request->query()));
-        return $history === null ? $this->notFound() : Response::json(['user_id' => $id, ...$history]);
+        if ($history === null) {
+            return $this->notFound();
+        }
+        return $this->wantsJson($request)
+            ? Response::json(['user_id' => $id, ...$history])
+            : $this->renderRead('admin/users/history', ['userId' => $id, 'history' => $history], 'Historial de usuario');
     }
 
     public function createForm(Request $request): Response
@@ -109,6 +127,7 @@ final class AdminUserController
             static fn (array $row): int => (int) $row['id'],
             $this->roleRepository->activeRolesForUser($id)
         );
+        $user['scope_assignments'] = $this->scopeAssignmentsFromGrouped($this->scopeRepository->groupedScopeForAdmin($id));
         return $this->renderForm($user, [], true, 200, $id);
     }
 
@@ -342,6 +361,8 @@ final class AdminUserController
             'warehouses' => $this->scopeRepository->activeWarehouseOptions(),
             'roles' => $this->roleRepository->activeOptions(),
             'abilities' => $this->abilities(),
+            'canSeePermissions' => $this->can('seguridad.rbac.ver'),
+            'canSeeHistory' => $this->can('auditoria.ver'),
         ], $editing ? 'Editar usuario' : 'Crear usuario', $status);
     }
 
@@ -362,7 +383,7 @@ final class AdminUserController
             'csrf' => $this->csrf,
             'pageTitle' => $title,
             'stylesheets' => ['/css/modules/admin-users.css'],
-            'scripts' => ['/js/modules/admin-users.js'],
+            'scripts' => ['/js/modules/admin-users.js', '/js/modules/context-switcher.js'],
             'user' => $user,
         ]), $status);
     }
@@ -370,6 +391,36 @@ final class AdminUserController
     private function actorId(): int
     {
         return (int) (($this->auth->user() ?? [])['user_id'] ?? 0);
+    }
+
+    private function can(string $permission): bool
+    {
+        return $this->permissions->allows($this->actorId(), $permission);
+    }
+
+    private function wantsJson(Request $request): bool
+    {
+        return str_contains(strtolower((string) $request->header('accept', '')), 'application/json');
+    }
+
+    /** @param list<array<string,mixed>> $grouped @return array<int,list<int>> */
+    private function scopeAssignmentsFromGrouped(array $grouped): array
+    {
+        $assignments = [];
+        foreach ($grouped as $company) {
+            $companyId = (int) ($company['id'] ?? 0);
+            if ($companyId < 1) {
+                continue;
+            }
+            $assignments[$companyId] = [];
+            foreach ((array) ($company['warehouses'] ?? []) as $warehouse) {
+                $warehouseId = (int) ($warehouse['id'] ?? 0);
+                if ($warehouseId > 0) {
+                    $assignments[$companyId][] = $warehouseId;
+                }
+            }
+        }
+        return $assignments;
     }
 
     /** @param array<string,string> $params */
@@ -399,5 +450,15 @@ final class AdminUserController
     private function notFound(): Response
     {
         return Response::html(View::render('errors/404'), 404);
+    }
+
+    /** @param array<string,mixed> $data */
+    private function renderRead(string $view, array $data, string $title): Response
+    {
+        return $this->render($view, $data + [
+            'abilities' => $this->abilities(),
+            'canSeePermissions' => $this->can('seguridad.rbac.ver'),
+            'canSeeHistory' => $this->can('auditoria.ver'),
+        ], $title);
     }
 }

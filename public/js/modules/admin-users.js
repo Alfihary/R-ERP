@@ -1,19 +1,24 @@
 (function () {
     'use strict';
-
-    const company = document.querySelector('[name="company_id"]');
-    const warehouse = document.querySelector('[name="warehouse_id"]');
-    if (!company || !warehouse) return;
-
-    const sync = () => {
-        const companyId = company.value;
-        Array.from(warehouse.options).forEach((option) => {
-            if (!option.value) return;
-            const visible = !companyId || option.dataset.companyId === companyId;
-            option.hidden = !visible;
-            if (!visible && option.selected) warehouse.value = '';
+    const syncScopeBlock = (block) => {
+        const company = block.querySelector('[data-scope-company]');
+        const warehouses = Array.from(block.querySelectorAll('[data-scope-warehouse]'));
+        if (!company) return;
+        warehouses.forEach((input) => {
+            input.disabled = !company.checked;
+            if (!company.checked) input.checked = false;
         });
     };
-    company.addEventListener('change', sync);
-    sync();
+    document.querySelectorAll('[data-scope-company-block]').forEach((block) => {
+        const company = block.querySelector('[data-scope-company]');
+        if (company) company.addEventListener('change', () => syncScopeBlock(block));
+        block.querySelectorAll('[data-scope-warehouse]').forEach((input) => input.addEventListener('change', () => {
+            if (input.checked && company) company.checked = true;
+            syncScopeBlock(block);
+        }));
+        syncScopeBlock(block);
+    });
+    document.querySelectorAll('form[data-confirm]').forEach((form) => form.addEventListener('submit', (event) => {
+        if (!window.confirm(form.dataset.confirm || '¿Confirmar esta operación?')) event.preventDefault();
+    }));
 }());

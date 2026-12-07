@@ -1,0 +1,14 @@
+<?php
+declare(strict_types=1);
+$history = is_array($history ?? null) ? $history : [];
+$items = is_array($history['items'] ?? null) ? $history['items'] : [];
+$page = max(1, (int) ($history['page'] ?? 1));
+$pages = max(1, (int) ($history['pages'] ?? 1));
+$filters = ['date_from' => $_GET['date_from'] ?? '', 'date_to' => $_GET['date_to'] ?? '', 'action' => $_GET['action'] ?? '', 'actor' => $_GET['actor'] ?? '', 'page_size' => $_GET['page_size'] ?? ($history['per_page'] ?? 20)];
+$link = static function (int $targetPage) use ($filters): string { return http_build_query($filters + ['page' => $targetPage]); };
+?>
+<section class="admin-users-page"><header class="admin-users-page__header"><div><p class="eyebrow">Trazabilidad administrativa</p><h1>Historial de usuario</h1><p>Eventos recientes, ordenados del más nuevo al más antiguo.</p></div><a class="button button--secondary" href="/admin/usuarios/<?= e($userId ?? 0) ?>">Volver a la ficha</a></header>
+    <form class="admin-users-filters users-history-filters" method="get"><label class="field"><span>Desde</span><input type="date" name="date_from" value="<?= e($filters['date_from']) ?>"></label><label class="field"><span>Hasta</span><input type="date" name="date_to" value="<?= e($filters['date_to']) ?>"></label><label class="field"><span>Acción</span><input name="action" value="<?= e($filters['action']) ?>"></label><label class="field"><span>Actor</span><input name="actor" value="<?= e($filters['actor']) ?>"></label><label class="field"><span>Por página</span><select name="page_size"><?php foreach ([20, 50, 100] as $size): ?><option value="<?= $size ?>" <?= (int) $filters['page_size'] === $size ? 'selected' : '' ?>><?= $size ?></option><?php endforeach; ?></select></label><button class="button button--secondary" type="submit">Filtrar</button></form>
+    <?php if ($items === []): ?><div class="users-empty-state"><strong>Sin eventos para estos filtros</strong><span>El historial no contiene resultados en el rango solicitado.</span></div><?php else: ?><div class="table-scroll" role="region" aria-label="Historial administrativo" tabindex="0"><table class="data-table"><thead><tr><th>Fecha y hora</th><th>Acción</th><th>Actor</th><th>Descripción</th></tr></thead><tbody><?php foreach ($items as $item): ?><tr><td><?= e($item['created_en'] ?? $item['fecha'] ?? '') ?></td><td><strong><?= e($item['accion'] ?? $item['action'] ?? '') ?></strong></td><td><?= e($item['actor_display'] ?? 'Sistema') ?></td><td><?= e($item['metadata_json'] ?? $item['descripcion'] ?? '') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+    <footer class="pagination"><span>Página <?= e($page) ?> de <?= e($pages) ?></span><?php if ($page > 1): ?><a href="?<?= e($link($page - 1)) ?>">Anterior</a><?php endif; ?><?php if ($page < $pages): ?><a href="?<?= e($link($page + 1)) ?>">Siguiente</a><?php endif; ?></footer>
+</section>

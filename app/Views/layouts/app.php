@@ -85,6 +85,7 @@ $canAccessMailOutbox = ($canAccessMailOutbox ?? false) === true;
 $canAccessAudit = ($canAccessAudit ?? false) === true;
 $canAccessAdminUsers = ($canAccessAdminUsers ?? false) === true;
 $stylesheets = is_array($stylesheets ?? null) ? $stylesheets : [];
+$stylesheets[] = '/css/modules/users-ui.css';
 $scripts = is_array($scripts ?? null) ? $scripts : [];
 $sidebarScript = '/js/sidebar-collapse.js?v=mobile-offcanvas-2';
 if (!in_array($sidebarScript, $scripts, true)) {
@@ -451,6 +452,29 @@ $activeWarehouse = is_array($context['active_warehouse'] ?? null)
                         </small>
                     <?php endif; ?>
                 </div>
+
+                <?php if (($context['has_scope'] ?? false) === true): ?>
+                    <form class="app-context-switcher" method="post" action="/app/contexto" data-context-switcher>
+                        <?= csrf_field($csrf) ?>
+                        <label>
+                            <span>Empresa</span>
+                            <select name="active_company_id" data-context-company aria-label="Empresa activa">
+                                <?php foreach ((array) ($context['available_companies'] ?? []) as $company): ?>
+                                    <option value="<?= e($company['id']) ?>" <?= (int) ($activeCompany['id'] ?? 0) === (int) $company['id'] ? 'selected' : '' ?>><?= e($company['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                        <label>
+                            <span>Almacén</span>
+                            <select name="active_warehouse_id" data-context-warehouse aria-label="Almacén activo">
+                                <?php foreach ((array) ($context['warehouses'] ?? []) as $warehouse): ?>
+                                    <option value="<?= e($warehouse['id']) ?>" data-company-id="<?= e($warehouse['company_id']) ?>" <?= (int) ($activeWarehouse['id'] ?? 0) === (int) $warehouse['id'] ? 'selected' : '' ?>><?= e($warehouse['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                        <button class="button button--sm button--secondary" type="submit">Cambiar</button>
+                    </form>
+                <?php endif; ?>
 
                 <div class="app-account app-topbar__account">
                     <div class="app-account__identity">
