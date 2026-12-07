@@ -1379,7 +1379,7 @@ return static function (
         $productImportConnection,
         $productImportWriteConnection
     );
-    $productImportAudit = new AuditService(new AuditRepository($productImportConnection));
+    $productImportAudit = new AuditService(new AuditRepository($productImportConnection, $productImportWriteConnection));
     $productImportReader = new ProductImportReader();
     $productImportValidator = new ProductImportBusinessValidator(
         new LazyProductImportBusinessLookup($productImportConnection)
@@ -1404,8 +1404,8 @@ return static function (
             $productImportStore,
         ),
         new ProductImportBatchService(
-            $productImportConnection,
-            new ProductImportRunRepository($productImportConnection),
+            $productImportWriteConnection,
+            new ProductImportRunRepository($productImportConnection, $productImportWriteConnection),
             new ProductCreateCore($productImportRepository),
             $productImportAudit,
             new ProductImportConfirmationService(

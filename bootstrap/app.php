@@ -199,7 +199,7 @@ $sidebarNavigation = new SidebarNavigationService($permissions);
 View::setSidebarNavigation($sidebarNavigation);
 $catalogs = new CatalogService(new CatalogRepository($connection));
 $classifications = new ClassificationService(
-    new ClassificationRepository($connection)
+    new ClassificationRepository($connection, $writeConnectionProvider)
 );
 $exchangeRates = new ExchangeRateService(
     new ExchangeRateRepository($connection, $writeConnectionProvider)
@@ -256,12 +256,13 @@ $productPrices = new ProductPriceService(
     new ProductPriceHistoryRepository($connection, $writeConnectionProvider)
 );
 $priceLists = new PriceListService(new PriceListRepository($connection, $writeConnectionProvider));
+$productKitRepository = new ProductKitRepository($connection, $writeConnectionProvider);
 $products = new ProductService(
     $productRepository,
     $audit,
     $productPrices,
     new ProductCreateCore($productRepository),
-    new ProductKitRepository($connection),
+    $productKitRepository,
 );
 $productHistoryRegistry = require BASE_PATH . '/config/products_history.php';
 $productHistoryEvents = is_array($productHistoryRegistry['events'] ?? null)
@@ -291,15 +292,14 @@ $productImages = new ProductImageService(
     $audit
 );
 $productSimilarService = new ProductSimilarService(
-    $connection,
-    new ProductSimilarRepository($connection),
+    $writeConnectionProvider,
+    new ProductSimilarRepository($connection, $writeConnectionProvider),
     $audit
 );
-$productKitRepository = new ProductKitRepository($connection);
-$productKitService = new ProductKitService($connection, $productKitRepository, $audit);
-$productFamilyRepository = new ProductFamilyRepository($connection);
-$productAttributeRepository = new ProductAttributeRepository($connection);
-$productVariantRepository = new ProductVariantRepository($connection);
+$productKitService = new ProductKitService($writeConnectionProvider, $productKitRepository, $audit);
+$productFamilyRepository = new ProductFamilyRepository($connection, $writeConnectionProvider);
+$productAttributeRepository = new ProductAttributeRepository($connection, $writeConnectionProvider);
+$productVariantRepository = new ProductVariantRepository($connection, $writeConnectionProvider);
 $productFamilyService = new ProductFamilyService(
     $connection,
     $productFamilyRepository,
@@ -310,7 +310,7 @@ $productAttributeService = new ProductAttributeService(
     $audit
 );
 $productVariantService = new ProductVariantService(
-    $connection,
+    $writeConnectionProvider,
     $productFamilyRepository,
     $productAttributeRepository,
     $productVariantRepository,

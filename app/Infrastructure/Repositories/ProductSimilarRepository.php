@@ -5,18 +5,25 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class ProductSimilarRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(private readonly ConnectionProvider $connection, private readonly WriteConnectionProvider $writeConnection)
     {
+    }
+
+    private function pdo(): PDO
+    {
+        $write = $this->writeConnection->pdo();
+        return $write->inTransaction() ? $write : $this->connection->pdo();
     }
 
     /** @return array<string, mixed>|null */
     public function activeProduct(string $id): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->pdo()->prepare(
             'SELECT id_producto, descripcion, sku
              FROM productos
              WHERE id_producto = :id
@@ -33,7 +40,7 @@ final class ProductSimilarRepository
     /** @return list<array<string, mixed>> */
     public function search(string $origin, string $term, int $limit = 10): array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->pdo()->prepare(
             'SELECT id_producto, descripcion, sku
              FROM productos
              WHERE activo = 1 AND eliminado_en IS NULL
@@ -55,7 +62,7 @@ final class ProductSimilarRepository
     /** @return list<array<string, mixed>> */
     public function listFor(string $id): array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->pdo()->prepare(
             'SELECT
                 CASE WHEN ps.producto_a_id = :id THEN ps.producto_b_id
                      ELSE ps.producto_a_id END AS id_producto,
@@ -85,7 +92,7 @@ final class ProductSimilarRepository
     /** @return array<string, mixed>|null */
     public function relation(string $a, string $b): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->pdo()->prepare(
             'SELECT producto_a_id, producto_b_id, eliminado_en
              FROM producto_similares
              WHERE producto_a_id = :a AND producto_b_id = :b
@@ -99,7 +106,7 @@ final class ProductSimilarRepository
 
     public function insert(string $a, string $b, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO producto_similares
                 (producto_a_id, producto_b_id, creado_por)
              VALUES (:a, :b, :actor)'
@@ -109,7 +116,7 @@ final class ProductSimilarRepository
 
     public function reactivate(string $a, string $b, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE producto_similares
              SET eliminado_en = NULL, eliminado_por = NULL,
                  actualizado_en = CURRENT_TIMESTAMP,
@@ -121,7 +128,7 @@ final class ProductSimilarRepository
 
     public function softDelete(string $a, string $b, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE producto_similares
              SET eliminado_en = CURRENT_TIMESTAMP, eliminado_por = :actor,
                  actualizado_en = CURRENT_TIMESTAMP,

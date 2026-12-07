@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 /**
@@ -14,14 +15,14 @@ use PDO;
  */
 final class ProductImportRunRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(private readonly ConnectionProvider $connection, private readonly WriteConnectionProvider $writeConnection)
     {
     }
 
     /** @param array{confirmation_token:string,preview_id:string,usuario_id:int,source_sha256:string,total_filas:int} $data */
     public function createProcessing(array $data): int
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->writePdo()->prepare(
             <<<'SQL'
             INSERT INTO producto_importaciones (
                 confirmation_token,
@@ -54,7 +55,7 @@ final class ProductImportRunRepository
             'total_filas' => $data['total_filas'],
         ]);
 
-        return (int) $this->pdo()->lastInsertId();
+        return (int) $this->writePdo()->lastInsertId();
     }
 
     /** @return array<string, mixed>|null */
@@ -84,7 +85,7 @@ final class ProductImportRunRepository
             throw new \RuntimeException('Import result JSON is empty.');
         }
 
-        $statement = $this->pdo()->prepare(
+        $statement = $this->writePdo()->prepare(
             <<<'SQL'
             UPDATE producto_importaciones
             SET estado = 'SUCCEEDED',
@@ -136,6 +137,11 @@ final class ProductImportRunRepository
     private function pdo(): PDO
     {
         return $this->connection->pdo();
+    }
+
+    private function writePdo(): PDO
+    {
+        return $this->writeConnection->pdo();
     }
 
     private function token(string $value): string

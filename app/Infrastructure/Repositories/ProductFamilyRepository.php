@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class ProductFamilyRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(private readonly ConnectionProvider $connection, private readonly WriteConnectionProvider $writeConnection)
     {
     }
 
     public function pdo(): \PDO { return $this->connection->pdo(); }
+    private function writePdo(): \PDO { return $this->writeConnection->pdo(); }
 
     /** @return list<array<string,mixed>> */
     public function all(bool $includeInactive = false): array
@@ -33,15 +35,15 @@ final class ProductFamilyRepository
 
     public function insert(array $data): int
     {
-        $s = $this->pdo()->prepare('INSERT INTO producto_familias (codigo,nombre,descripcion,creado_por) VALUES (:codigo,:nombre,:descripcion,:actor)');
+        $s = $this->writePdo()->prepare('INSERT INTO producto_familias (codigo,nombre,descripcion,creado_por) VALUES (:codigo,:nombre,:descripcion,:actor)');
         $s->execute($data);
-        return (int) $this->pdo()->lastInsertId();
+        return (int) $this->writePdo()->lastInsertId();
     }
 
     public function update(int $id, array $data): void
     {
         $data['id'] = $id;
-        $this->pdo()->prepare('UPDATE producto_familias SET codigo=:codigo,nombre=:nombre,descripcion=:descripcion,actualizado_por=:actor WHERE familia_id=:id AND eliminado_en IS NULL')->execute($data);
+        $this->writePdo()->prepare('UPDATE producto_familias SET codigo=:codigo,nombre=:nombre,descripcion=:descripcion,actualizado_por=:actor WHERE familia_id=:id AND eliminado_en IS NULL')->execute($data);
     }
 
     public function activeMemberCount(int $id): int
@@ -53,7 +55,7 @@ final class ProductFamilyRepository
 
     public function softDelete(int $id, int $actor): void
     {
-        $this->pdo()->prepare('UPDATE producto_familias SET activo=0, eliminado_en=CURRENT_TIMESTAMP, eliminado_por=:actor WHERE familia_id=:id AND eliminado_en IS NULL')->execute(['id'=>$id,'actor'=>$actor]);
+        $this->writePdo()->prepare('UPDATE producto_familias SET activo=0, eliminado_en=CURRENT_TIMESTAMP, eliminado_por=:actor WHERE familia_id=:id AND eliminado_en IS NULL')->execute(['id'=>$id,'actor'=>$actor]);
     }
 
     /** @return list<array<string,mixed>> */
@@ -66,6 +68,6 @@ final class ProductFamilyRepository
 
     public function setAttribute(int $familyId, int $attributeId, bool $required, int $actor): void
     {
-        $this->pdo()->prepare('INSERT INTO producto_familia_atributos (familia_id,atributo_id,obligatorio,creado_por,actualizado_por) VALUES (:f,:a,:r,:created_by,:updated_by) ON DUPLICATE KEY UPDATE obligatorio=VALUES(obligatorio),actualizado_por=VALUES(actualizado_por)')->execute(['f'=>$familyId,'a'=>$attributeId,'r'=>$required?1:0,'created_by'=>$actor,'updated_by'=>$actor]);
+        $this->writePdo()->prepare('INSERT INTO producto_familia_atributos (familia_id,atributo_id,obligatorio,creado_por,actualizado_por) VALUES (:f,:a,:r,:created_by,:updated_by) ON DUPLICATE KEY UPDATE obligatorio=VALUES(obligatorio),actualizado_por=VALUES(actualizado_por)')->execute(['f'=>$familyId,'a'=>$attributeId,'r'=>$required?1:0,'created_by'=>$actor,'updated_by'=>$actor]);
     }
 }

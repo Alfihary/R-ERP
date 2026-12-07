@@ -57,7 +57,7 @@ final class ClassificationService
                     true
                 );
 
-                if ($this->classifications->codeExists($data['codigo'])) {
+                if ($this->classifications->codeExistsForUpdate($data['codigo'])) {
                     throw new CatalogValidationException([
                         'codigo' => 'El código ya existe.',
                     ]);
@@ -98,7 +98,7 @@ final class ClassificationService
                     (int) $current['activo'] === 1
                 );
 
-                if ($this->classifications->codeExists(
+                if ($this->classifications->codeExistsForUpdate(
                     $data['codigo'],
                     $id
                 )) {

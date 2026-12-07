@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Products;
 
 use App\Domain\Audit\AuditService;
-use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Repositories\ProductSimilarRepository;
 use PDOException;
 
 final class ProductSimilarService
 {
     public function __construct(
-        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $connection,
         private readonly ProductSimilarRepository $relations,
         private readonly AuditService $audit
     ) {

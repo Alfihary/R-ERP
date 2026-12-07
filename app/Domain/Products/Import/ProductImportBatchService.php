@@ -7,7 +7,7 @@ namespace App\Domain\Products\Import;
 use Closure;
 use App\Domain\Audit\AuditService;
 use App\Domain\Products\ProductCreateCore;
-use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Repositories\ProductImportRunRepository;
 use PDOException;
 
@@ -16,7 +16,7 @@ final class ProductImportBatchService
     private const TOKEN_PATTERN = '/^[a-f0-9]{64}$/';
 
     public function __construct(
-        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $connection,
         private readonly ProductImportRunRepository $runs,
         private readonly ProductCreateCore $createCore,
         private readonly AuditService $audit,

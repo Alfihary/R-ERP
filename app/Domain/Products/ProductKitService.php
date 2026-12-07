@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Products;
 
 use App\Domain\Audit\AuditRecorderInterface;
-use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Repositories\ProductKitRepository;
 use PDOException;
 
 final class ProductKitService
 {
-    public function __construct(private readonly ConnectionProvider $connection, private readonly ProductKitRepository $relations, private readonly AuditRecorderInterface $audit) {}
+    public function __construct(private readonly WriteConnectionProvider $connection, private readonly ProductKitRepository $relations, private readonly AuditRecorderInterface $audit) {}
     public function listComponents(string $kitId): array { $this->assertValidKit($kitId); return $this->relations->findActiveComponentsByKit($kitId); }
     public function searchEligibleComponents(string $kitId,string $term,int $limit=10): array { $this->assertValidKit($kitId);$term=trim($term);return $term===''?[]:$this->relations->searchEligibleComponents($kitId,mb_substr($term,0,80),$limit); }
     public function addComponent(string $kitId,string $componentId,string $quantity,int $actorId): void

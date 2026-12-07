@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class ClassificationRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
@@ -28,7 +32,8 @@ final class ClassificationRepository
             $sql .= ' FOR UPDATE';
         }
 
-        return $this->connection->pdo()->query($sql)->fetchAll();
+        $pdo = $forUpdate ? $this->writeConnection->pdo() : $this->connection->pdo();
+        return $pdo->query($sql)->fetchAll();
     }
 
     public function codeExists(string $code, ?int $exceptId = null): bool
@@ -51,13 +56,26 @@ final class ClassificationRepository
         return (int) $statement->fetchColumn() > 0;
     }
 
+    public function codeExistsForUpdate(string $code, ?int $exceptId = null): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM clasificaciones_producto WHERE codigo = :codigo';
+        $parameters = ['codigo' => $code];
+        if ($exceptId !== null) {
+            $sql .= ' AND id <> :except_id';
+            $parameters['except_id'] = $exceptId;
+        }
+        $statement = $this->writeConnection->pdo()->prepare($sql);
+        $statement->execute($parameters);
+        return (int) $statement->fetchColumn() > 0;
+    }
+
     public function create(
         string $code,
         string $name,
         ?int $parentId,
         int $actorId
     ): int {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO clasificaciones_producto (
                 parent_id,
@@ -85,7 +103,7 @@ final class ClassificationRepository
             'actualizado_por' => $actorId,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     public function update(
@@ -95,7 +113,7 @@ final class ClassificationRepository
         ?int $parentId,
         int $actorId
     ): void {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE clasificaciones_producto
             SET parent_id = :parent_id,
@@ -117,7 +135,7 @@ final class ClassificationRepository
 
     public function setActive(int $id, bool $active, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE clasificaciones_producto
             SET activo = :activo,
@@ -140,7 +158,7 @@ final class ClassificationRepository
      */
     public function transactional(callable $operation): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $ownsTransaction = !$pdo->inTransaction();
 
         if ($ownsTransaction) {
