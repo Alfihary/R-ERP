@@ -166,6 +166,18 @@ final class UserAdminService
         });
     }
 
+    /** @param array<int,list<int>> $assignments */
+    public function updateScope(int $targetUserId, array $assignments, int $actorId): void
+    {
+        $this->assertNotSelf($targetUserId, $actorId);
+        $this->users->transactional(function () use ($targetUserId, $assignments, $actorId): void {
+            $this->lockAdminContextAndTarget($targetUserId);
+            $this->assertScopeAssignments($assignments);
+            $scopeDiff = $this->scope->replaceUserScopeAssignments($targetUserId, $assignments, $actorId);
+            $this->recordScopeAudit($actorId, $targetUserId, $scopeDiff);
+        });
+    }
+
     public function resetPassword(int $targetUserId, string $password, string $confirmation, int $actorId): void
     {
         $this->assertNotSelf($targetUserId, $actorId);

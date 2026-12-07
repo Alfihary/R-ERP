@@ -194,8 +194,26 @@ return static function (
     $router->post('/admin/usuarios', static fn (Request $request): Response =>
         $adminUserController->store($request),
         $adminUsersMiddleware('usuarios.crear'));
+    $router->get('/admin/usuarios/{id}/permisos', static fn (Request $request, array $params): Response =>
+        $adminUserController->permissions($request, $params), [
+            $authMiddleware,
+            new PermissionMiddleware($auth, $permissions, 'usuarios.acceder'),
+            new PermissionMiddleware($auth, $permissions, 'seguridad.rbac.ver'),
+        ]);
+    $router->get('/admin/usuarios/{id}/historial', static fn (Request $request, array $params): Response =>
+        $adminUserController->history($request, $params), [
+            $authMiddleware,
+            new PermissionMiddleware($auth, $permissions, 'usuarios.acceder'),
+            new PermissionMiddleware($auth, $permissions, 'auditoria.ver'),
+        ]);
+    $router->get('/admin/usuarios/{id}', static fn (Request $request, array $params): Response =>
+        $adminUserController->detail($request, $params),
+        $adminUsersMiddleware('usuarios.acceder'));
     $router->get('/admin/usuarios/{id}/editar', static fn (Request $request, array $params): Response =>
         $adminUserController->editForm($request, $params),
+        $adminUsersMiddleware('usuarios.editar'));
+    $router->post('/admin/usuarios/{id}', static fn (Request $request, array $params): Response =>
+        $adminUserController->update($request, $params),
         $adminUsersMiddleware('usuarios.editar'));
     $router->post('/admin/usuarios/{id}/editar', static fn (Request $request, array $params): Response =>
         $adminUserController->update($request, $params),
@@ -209,6 +227,9 @@ return static function (
     $router->post('/admin/usuarios/{id}/roles', static fn (Request $request, array $params): Response =>
         $adminUserController->roles($request, $params),
         $adminUsersMiddleware('usuarios.roles'));
+    $router->post('/admin/usuarios/{id}/scope', static fn (Request $request, array $params): Response =>
+        $adminUserController->scope($request, $params),
+        $adminUsersMiddleware('usuarios.editar'));
     $router->post('/admin/usuarios/{id}/password', static fn (Request $request, array $params): Response =>
         $adminUserController->password($request, $params),
         $adminUsersMiddleware('usuarios.password'));
@@ -524,12 +545,12 @@ return static function (
             ['options' => ['min_range' => 1]]
         );
 
-        if ($companyId !== false && $warehouseId !== false) {
-            $scopeContext->changeForUser(
+        if ($companyId === false || $warehouseId === false || !$scopeContext->changeForUser(
                 (int) ($user['user_id'] ?? 0),
-                $companyId,
-                $warehouseId
-            );
+                (int) $companyId,
+                (int) $warehouseId
+            )) {
+            return Response::redirect('/app?result=context_invalid');
         }
 
         return Response::redirect('/app');

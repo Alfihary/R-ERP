@@ -55,6 +55,7 @@ use App\Domain\Vcards\VcardProductService;
 use App\Domain\Vcards\VcardQrService;
 use App\Domain\Vcards\VcardService;
 use App\Domain\Vcards\VcardVcfService;
+use App\Domain\Users\UserReadService;
 use App\Http\Middlewares\CsrfMiddleware;
 use App\Http\Middlewares\ErrorHandlingMiddleware;
 use App\Http\Middlewares\SecurityHeadersMiddleware;
@@ -632,6 +633,13 @@ $adminUserController = new AdminUserController(
     $scopeContext,
     $csrf,
     $adminUserService,
+    new UserReadService(
+        $adminUserRepository,
+        $adminRoleRepository,
+        $adminScopeRepository,
+        $permissions,
+        new AuditQueryRepository($connection)
+    ),
     $adminUserRepository,
     $adminRoleRepository,
     $adminScopeRepository

@@ -14,6 +14,7 @@ use App\Domain\Scope\ScopeContextService;
 use App\Domain\Users\UserAdminConflictException;
 use App\Domain\Users\UserAdminService;
 use App\Domain\Users\UserAdminValidationException;
+use App\Domain\Users\UserReadService;
 use App\Infrastructure\Repositories\RoleRepository;
 use App\Infrastructure\Repositories\ScopeRepository;
 use App\Infrastructure\Repositories\UserRepository;
@@ -28,6 +29,7 @@ final class AdminUserController
         private readonly ScopeContextService $scopeContext,
         private readonly CsrfTokenService $csrf,
         private readonly UserAdminService $users,
+        private readonly UserReadService $userRead,
         private readonly UserRepository $userRepository,
         private readonly RoleRepository $roleRepository,
         private readonly ScopeRepository $scopeRepository
@@ -37,13 +39,43 @@ final class AdminUserController
     public function index(Request $request): Response
     {
         return $this->render('admin/users/index', [
-            'result' => $this->userRepository->paginateAdmin($request->query()),
+            'result' => $this->userRepository->paginateAdmin($this->listFilters($request->query())),
             'companies' => $this->scopeRepository->activeCompanyOptions(),
             'warehouses' => $this->scopeRepository->activeWarehouseOptions(),
             'roles' => $this->roleRepository->activeOptions(),
             'notice' => $this->resultMessage($request),
             'abilities' => $this->abilities(),
         ], 'Usuarios');
+    }
+
+    /** @param array<string,string> $params */
+    public function detail(Request $request, array $params): Response
+    {
+        $id = $this->idFromParams($params);
+        $detail = $this->userRead->detail($id);
+        return $detail === null ? $this->notFound() : Response::json(['data' => $detail]);
+    }
+
+    /** @param array<string,string> $params */
+    public function permissions(Request $request, array $params): Response
+    {
+        $id = $this->idFromParams($params);
+        $detail = $this->userRead->detail($id);
+        if ($detail === null) {
+            return $this->notFound();
+        }
+        return Response::json([
+            'user_id' => $id,
+            'permissions' => $detail['effective_permissions'] ?? [],
+        ]);
+    }
+
+    /** @param array<string,string> $params */
+    public function history(Request $request, array $params): Response
+    {
+        $id = $this->idFromParams($params);
+        $history = $this->userRead->history($id, $this->historyFilters($request->query()));
+        return $history === null ? $this->notFound() : Response::json(['user_id' => $id, ...$history]);
     }
 
     public function createForm(Request $request): Response
@@ -136,12 +168,37 @@ final class AdminUserController
             return $this->notFound();
         }
         $roleIds = is_array($request->input('roles')) ? $request->input('roles') : [];
+        if (count($roleIds) > 100) {
+            return Response::redirect('/admin/usuarios/' . $id . '/editar?result=validation');
+        }
         try {
             $this->users->syncRoles($id, $roleIds, $this->actorId());
         } catch (UserAdminConflictException|UserAdminValidationException $exception) {
             return Response::redirect('/admin/usuarios?result=conflict');
         }
         return Response::redirect('/admin/usuarios?result=roles');
+    }
+
+    /** @param array<string,string> $params */
+    public function scope(Request $request, array $params): Response
+    {
+        $id = $this->idFromParams($params);
+        if ($this->userRepository->findAdminById($id) === null) {
+            return $this->notFound();
+        }
+        $assignments = $request->input('scope_assignments');
+        if (!is_array($assignments)) {
+            return Response::redirect('/admin/usuarios/' . $id . '/editar?result=validation');
+        }
+        if (!$this->scopeRequestWithinLimits($assignments)) {
+            return Response::redirect('/admin/usuarios/' . $id . '/editar?result=validation');
+        }
+        try {
+            $this->users->updateScope($id, $assignments, $this->actorId());
+        } catch (UserAdminConflictException|UserAdminValidationException $exception) {
+            return Response::redirect('/admin/usuarios/' . $id . '/editar?result=conflict');
+        }
+        return Response::redirect('/admin/usuarios/' . $id . '/editar?result=scope');
     }
 
     /** @param array<string,string> $params */
@@ -181,6 +238,9 @@ final class AdminUserController
     /** @param array<string,mixed> $body @return array<string,mixed> */
     private function serviceInput(array $body, bool $withPassword): array
     {
+        if (!$this->userRequestWithinLimits($body)) {
+            throw new UserAdminValidationException(['scope' => 'La solicitud excede los límites permitidos.']);
+        }
         $input = [
             'username' => $body['username'] ?? '',
             'email' => $body['email'] ?? '',
@@ -196,6 +256,71 @@ final class AdminUserController
             $input['password'] = $body['password'] ?? '';
         }
         return $input;
+    }
+
+    /** @param array<string,mixed> $query @return array<string,mixed> */
+    private function listFilters(array $query): array
+    {
+        return [
+            'q' => $this->scalarQuery($query['q'] ?? ''),
+            'status' => $this->scalarQuery($query['estado'] ?? $query['status'] ?? 'all'),
+            'role_id' => $this->positiveQuery($query['rol'] ?? $query['role_id'] ?? null),
+            'company_id' => $this->positiveQuery($query['empresa'] ?? $query['company_id'] ?? null),
+            'warehouse_id' => $this->positiveQuery($query['almacen'] ?? $query['warehouse_id'] ?? null),
+            'page' => $this->positiveQuery($query['page'] ?? null),
+            'per_page' => $this->positiveQuery($query['page_size'] ?? $query['per_page'] ?? null),
+        ];
+    }
+
+    /** @param array<string,mixed> $query @return array<string,mixed> */
+    private function historyFilters(array $query): array
+    {
+        return [
+            'page' => $query['page'] ?? null,
+            'per_page' => $query['page_size'] ?? $query['per_page'] ?? null,
+            'fecha_desde' => $query['date_from'] ?? $query['fecha_desde'] ?? null,
+            'fecha_hasta' => $query['date_to'] ?? $query['fecha_hasta'] ?? null,
+            'accion' => $query['action'] ?? $query['accion'] ?? null,
+            'actor_usuario_id' => $query['actor'] ?? $query['actor_usuario_id'] ?? null,
+        ];
+    }
+
+    private function scalarQuery(mixed $value): string
+    {
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+
+    private function positiveQuery(mixed $value): ?int
+    {
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $id === false ? null : (int) $id;
+    }
+
+    /** @param array<string,mixed> $body */
+    private function userRequestWithinLimits(array $body): bool
+    {
+        $roles = $body['roles'] ?? [];
+        if (!is_array($roles) || count($roles) > 100) {
+            return false;
+        }
+        $assignments = $body['scope_assignments'] ?? null;
+        return $assignments === null || (is_array($assignments) && $this->scopeRequestWithinLimits($assignments));
+    }
+
+    /** @param array<mixed,mixed> $assignments */
+    private function scopeRequestWithinLimits(array $assignments): bool
+    {
+        if (count($assignments) > 100) {
+            return false;
+        }
+        $warehouseCount = 0;
+        foreach ($assignments as $warehouseIds) {
+            if (!is_array($warehouseIds)) {
+                return false;
+            }
+            $warehouseCount += count($warehouseIds);
+        }
+        return $warehouseCount <= 500;
     }
 
     /** @param array<string,mixed> $body @return array<string,mixed> */
@@ -264,6 +389,7 @@ final class AdminUserController
             'deleted' => 'Usuario desactivado y marcado como eliminado.',
             'roles' => 'Roles actualizados correctamente.',
             'password' => 'Contraseña restablecida correctamente.',
+            'scope' => 'Alcance actualizado correctamente.',
             'conflict' => 'No es posible realizar la operación solicitada.',
             'validation' => 'No fue posible restablecer la contraseña.',
             default => null,
