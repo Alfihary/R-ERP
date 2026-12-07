@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class ProductRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
@@ -416,7 +420,7 @@ final class ProductRepository
      */
     public function create(array $data, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO productos (
                 id_producto,
@@ -494,7 +498,7 @@ final class ProductRepository
         array $data,
         int $actorId
     ): void {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE productos
             SET descripcion = :descripcion,
@@ -540,7 +544,7 @@ final class ProductRepository
         array $taxIds,
         int $actorId
     ): void {
-        $deactivate = $this->connection->pdo()->prepare(
+        $deactivate = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE producto_impuestos
             SET activo = 0,
@@ -557,7 +561,7 @@ final class ProductRepository
             'id_producto' => $productId,
         ]);
 
-        $upsert = $this->connection->pdo()->prepare(
+        $upsert = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO producto_impuestos (
                 id_producto,
@@ -600,7 +604,7 @@ final class ProductRepository
         array $barcodes,
         int $actorId
     ): void {
-        $deactivate = $this->connection->pdo()->prepare(
+        $deactivate = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE producto_codigos_barras
             SET activo = 0,
@@ -618,7 +622,7 @@ final class ProductRepository
             'id_producto' => $productId,
         ]);
 
-        $upsert = $this->connection->pdo()->prepare(
+        $upsert = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO producto_codigos_barras (
                 id_producto,
@@ -666,7 +670,7 @@ final class ProductRepository
         bool $active,
         int $actorId
     ): void {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE productos
              SET activo = :activo, actualizado_por = :actor_id
              WHERE id_producto = :id_producto
@@ -686,7 +690,7 @@ final class ProductRepository
      */
     public function transactional(callable $operation): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $ownsTransaction = !$pdo->inTransaction();
 
         if ($ownsTransaction) {

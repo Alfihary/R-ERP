@@ -6,14 +6,14 @@ namespace App\Infrastructure\Repositories;
 
 use App\Domain\Inventory\InventoryMutationRepositoryInterface;
 use App\Domain\Inventory\TransactionBoundaryInterface;
-use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class InventoryRepository implements
     InventoryMutationRepositoryInterface,
     TransactionBoundaryInterface
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(private readonly WriteConnectionProvider $connection)
     {
     }
 

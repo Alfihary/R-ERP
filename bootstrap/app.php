@@ -225,8 +225,8 @@ $credentialVerification = new CredentialVerificationService(
     $connection,
     $audit
 );
-$productRepository = new ProductRepository($connection);
-$productDocuments = new ProductDocumentRepository($connection);
+$productRepository = new ProductRepository($connection, $writeConnectionProvider);
+$productDocuments = new ProductDocumentRepository($connection, $writeConnectionProvider);
 $profiles = new ProfileService(
     new ProfileRepository($connection, $writeConnectionProvider),
     new UserPhotoRepository($connection, $writeConnectionProvider),
@@ -316,8 +316,8 @@ $productVariantService = new ProductVariantService(
     $productVariantRepository,
     $audit
 );
-$inventoryRepository = new InventoryRepository($connection);
-$inventoryIdempotency = new InventoryIdempotencyRepository($connection);
+$inventoryRepository = new InventoryRepository($writeConnectionProvider);
+$inventoryIdempotency = new InventoryIdempotencyRepository($writeConnectionProvider);
 $inventory = new InventoryService(
     $inventoryRepository,
     $folioService,

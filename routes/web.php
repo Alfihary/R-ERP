@@ -49,6 +49,7 @@ use App\Http\Controllers\SatCatalogController;
 use App\Http\Controllers\WarehouseController;
 use App\Support\Security\CsrfTokenService;
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Import\PrivateProductImportPreviewStore;
 use App\Infrastructure\Import\ProductImportReader;
 use App\Infrastructure\Repositories\PdoProductImportBusinessLookup;
@@ -1373,7 +1374,11 @@ return static function (
         throw new RuntimeException('Product import database configuration is invalid.');
     }
     $productImportConnection = new ConnectionProvider($productImportDatabaseConfig);
-    $productImportRepository = new ProductRepository($productImportConnection);
+    $productImportWriteConnection = new WriteConnectionProvider($productImportDatabaseConfig);
+    $productImportRepository = new ProductRepository(
+        $productImportConnection,
+        $productImportWriteConnection
+    );
     $productImportAudit = new AuditService(new AuditRepository($productImportConnection));
     $productImportReader = new ProductImportReader();
     $productImportValidator = new ProductImportBusinessValidator(

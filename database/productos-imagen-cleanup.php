@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domain\Products\ProductImageOrphanCleanupService;
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Repositories\ProductDocumentRepository;
 
 if (PHP_SAPI !== 'cli') {
@@ -49,7 +50,8 @@ try {
     }
 
     $connection = new ConnectionProvider($databaseConfig);
-    $documents = new ProductDocumentRepository($connection);
+    $writeConnection = new WriteConnectionProvider($databaseConfig);
+    $documents = new ProductDocumentRepository($connection, $writeConnection);
     $storagePath = (string) $config->get('paths.STORAGE_PATH', STORAGE_PATH);
     $service = new ProductImageOrphanCleanupService($documents, $storagePath);
     $paths = $service->cleanup($command === 'dry-run');
