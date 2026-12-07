@@ -237,32 +237,13 @@ final class ScopeRepository implements ScopeRepositoryInterface
         $this->replaceUserScopeAssignments($userId, [$companyId => [$warehouseId]], $actorId);
     }
 
-    public function addUserScopeAssignment(int $userId, int $companyId, int $warehouseId, int $actorId): void
+    /** @return array{companies_added:list<int>,companies_removed:list<int>,warehouses_added:list<array{company_id:int,warehouse_id:int}>,warehouses_removed:list<array{company_id:int,warehouse_id:int}>} */
+    public function addUserScopeAssignment(int $userId, int $companyId, int $warehouseId, int $actorId): array
     {
-        $this->validateUserScopeAssignments([$companyId => [$warehouseId]]);
-        $pdo = $this->writeConnection->pdo();
-        $company = $pdo->prepare(
-            'INSERT INTO usuario_empresas (usuario_id, empresa_id, activo, creado_por, actualizado_por)
-             VALUES (:user_id, :company_id, 1, :actor_created, :actor_updated)
-             ON DUPLICATE KEY UPDATE activo = 1, eliminado_en = NULL,
-                eliminado_por = NULL, actualizado_por = :actor_update'
-        );
-        $company->execute([
-            'user_id' => $userId, 'company_id' => $companyId,
-            'actor_created' => $actorId, 'actor_updated' => $actorId,
-            'actor_update' => $actorId,
-        ]);
-        $warehouse = $pdo->prepare(
-            'INSERT INTO usuario_almacenes (usuario_id, empresa_id, almacen_id, activo, creado_por, actualizado_por)
-             VALUES (:user_id, :company_id, :warehouse_id, 1, :actor_created, :actor_updated)
-             ON DUPLICATE KEY UPDATE empresa_id = VALUES(empresa_id), activo = 1,
-                eliminado_en = NULL, eliminado_por = NULL, actualizado_por = :actor_update'
-        );
-        $warehouse->execute([
-            'user_id' => $userId, 'company_id' => $companyId,
-            'warehouse_id' => $warehouseId, 'actor_created' => $actorId,
-            'actor_updated' => $actorId, 'actor_update' => $actorId,
-        ]);
+        $assignments = $this->currentUserScopeForWrite($userId);
+        $assignments[$companyId] ??= [];
+        $assignments[$companyId][] = $warehouseId;
+        return $this->replaceUserScopeAssignments($userId, $assignments, $actorId);
     }
 
     /** @param array<int,list<int>> $assignments */
@@ -304,47 +285,59 @@ final class ScopeRepository implements ScopeRepositoryInterface
     /**
      * @param array<int|string, list<int|string>> $assignments company id => warehouse ids
      */
-    public function replaceUserScopeAssignments(int $userId, array $assignments, int $actorId): void
+    /** @return array{companies_added:list<int>,companies_removed:list<int>,warehouses_added:list<array{company_id:int,warehouse_id:int}>,warehouses_removed:list<array{company_id:int,warehouse_id:int}>} */
+    public function replaceUserScopeAssignments(int $userId, array $assignments, int $actorId): array
     {
-        $normalized = [];
-        foreach ($assignments as $companyId => $warehouseIds) {
-            $companyId = filter_var($companyId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($companyId === false || !is_array($warehouseIds)) {
-                throw new \InvalidArgumentException('Invalid user scope assignment.');
-            }
-            $normalized[(int) $companyId] = [];
-            foreach ($warehouseIds as $warehouseId) {
-                $warehouseId = filter_var($warehouseId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-                if ($warehouseId === false) {
-                    throw new \InvalidArgumentException('Invalid warehouse scope assignment.');
-                }
-                $normalized[(int) $companyId][] = (int) $warehouseId;
-            }
-            $normalized[(int) $companyId] = array_values(array_unique($normalized[(int) $companyId]));
-        }
-
+        $normalized = $this->normalizeUserScopeAssignments($assignments);
         if ($normalized === [] || in_array([], $normalized, true)) {
             throw new \InvalidArgumentException('Every assigned company must have a warehouse.');
         }
 
         $this->validateUserScopeAssignments($normalized);
         $pdo = $this->writeConnection->pdo();
-        $deactivateCompanies = $pdo->prepare(
-            'UPDATE usuario_empresas SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
-                    eliminado_por = :actor_deleted, actualizado_por = :actor_updated
-             WHERE usuario_id = :user_id AND activo = 1'
-        );
-        $deactivateCompanies->execute([
-            'actor_deleted' => $actorId, 'actor_updated' => $actorId, 'user_id' => $userId,
-        ]);
-        $deactivateWarehouses = $pdo->prepare(
-            'UPDATE usuario_almacenes SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
-                    eliminado_por = :actor_deleted, actualizado_por = :actor_updated
-             WHERE usuario_id = :user_id AND activo = 1'
-        );
-        $deactivateWarehouses->execute([
-            'actor_deleted' => $actorId, 'actor_updated' => $actorId, 'user_id' => $userId,
-        ]);
+        $before = $this->currentUserScopeForWrite($userId);
+        $diff = $this->scopeDiff($before, $normalized);
+        if ($diff['companies_added'] === [] && $diff['companies_removed'] === []
+            && $diff['warehouses_added'] === [] && $diff['warehouses_removed'] === []) {
+            return $diff;
+        }
+
+        foreach ($diff['companies_removed'] as $companyId) {
+            $companyUpdate = $pdo->prepare(
+                'UPDATE usuario_empresas SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
+                        eliminado_por = :actor_deleted, actualizado_por = :actor_updated
+                 WHERE usuario_id = :user_id AND empresa_id = :company_id AND activo = 1'
+            );
+            $companyUpdate->execute([
+                'actor_deleted' => $actorId, 'actor_updated' => $actorId,
+                'user_id' => $userId, 'company_id' => $companyId,
+            ]);
+            $warehouseUpdate = $pdo->prepare(
+                'UPDATE usuario_almacenes SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
+                        eliminado_por = :actor_deleted, actualizado_por = :actor_updated
+                 WHERE usuario_id = :user_id AND empresa_id = :company_id AND activo = 1'
+            );
+            $warehouseUpdate->execute([
+                'actor_deleted' => $actorId, 'actor_updated' => $actorId,
+                'user_id' => $userId, 'company_id' => $companyId,
+            ]);
+        }
+        foreach ($diff['warehouses_removed'] as $pair) {
+            if (in_array($pair['company_id'], $diff['companies_removed'], true)) {
+                continue;
+            }
+            $warehouseUpdate = $pdo->prepare(
+                'UPDATE usuario_almacenes SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
+                        eliminado_por = :actor_deleted, actualizado_por = :actor_updated
+                 WHERE usuario_id = :user_id AND empresa_id = :company_id
+                   AND almacen_id = :warehouse_id AND activo = 1'
+            );
+            $warehouseUpdate->execute([
+                'actor_deleted' => $actorId, 'actor_updated' => $actorId,
+                'user_id' => $userId, 'company_id' => $pair['company_id'],
+                'warehouse_id' => $pair['warehouse_id'],
+            ]);
+        }
 
         $company = $pdo->prepare(
             'INSERT INTO usuario_empresas (usuario_id, empresa_id, activo, creado_por, actualizado_por)
@@ -359,19 +352,99 @@ final class ScopeRepository implements ScopeRepositoryInterface
                 eliminado_en = NULL, eliminado_por = NULL, actualizado_por = :actor_update'
         );
         foreach ($normalized as $companyId => $warehouseIds) {
-            $company->execute([
-                'user_id' => $userId, 'company_id' => $companyId,
-                'actor_created' => $actorId, 'actor_updated' => $actorId,
-                'actor_update' => $actorId,
-            ]);
-            foreach ($warehouseIds as $warehouseId) {
-                $warehouse->execute([
+            if (!array_key_exists($companyId, $before)) {
+                $company->execute([
                     'user_id' => $userId, 'company_id' => $companyId,
-                    'warehouse_id' => $warehouseId, 'actor_created' => $actorId,
-                    'actor_updated' => $actorId, 'actor_update' => $actorId,
+                    'actor_created' => $actorId, 'actor_updated' => $actorId,
+                    'actor_update' => $actorId,
                 ]);
             }
+            foreach ($warehouseIds as $warehouseId) {
+                if (!in_array($warehouseId, $before[$companyId] ?? [], true)) {
+                    $warehouse->execute([
+                        'user_id' => $userId, 'company_id' => $companyId,
+                        'warehouse_id' => $warehouseId, 'actor_created' => $actorId,
+                        'actor_updated' => $actorId, 'actor_update' => $actorId,
+                    ]);
+                }
+            }
         }
+        return $diff;
+    }
+
+    /** @param array<int|string, list<int|string>> $assignments @return array<int, list<int>> */
+    public function normalizeUserScopeAssignments(array $assignments): array
+    {
+        $normalized = [];
+        foreach ($assignments as $rawCompanyId => $rawWarehouseIds) {
+            $companyId = filter_var($rawCompanyId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($companyId === false || !is_array($rawWarehouseIds)) {
+                throw new \InvalidArgumentException('Invalid user scope assignment.');
+            }
+            $normalized[(int) $companyId] ??= [];
+            foreach ($rawWarehouseIds as $rawWarehouseId) {
+                $warehouseId = filter_var($rawWarehouseId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($warehouseId === false) {
+                    throw new \InvalidArgumentException('Invalid warehouse scope assignment.');
+                }
+                $normalized[(int) $companyId][] = (int) $warehouseId;
+            }
+            $normalized[(int) $companyId] = array_values(array_unique($normalized[(int) $companyId]));
+        }
+        ksort($normalized);
+        foreach ($normalized as &$warehouseIds) {
+            sort($warehouseIds);
+        }
+        unset($warehouseIds);
+        return $normalized;
+    }
+
+    /** @return array<int, list<int>> */
+    private function currentUserScopeForWrite(int $userId): array
+    {
+        $statement = $this->writeConnection->pdo()->prepare(
+            'SELECT ua.empresa_id, ua.almacen_id FROM usuario_almacenes ua
+             INNER JOIN usuario_empresas ue
+                ON ue.usuario_id = ua.usuario_id AND ue.empresa_id = ua.empresa_id
+               AND ue.activo = 1 AND ue.eliminado_en IS NULL
+             WHERE ua.usuario_id = :user_id AND ua.activo = 1 AND ua.eliminado_en IS NULL
+             ORDER BY ua.empresa_id, ua.almacen_id FOR UPDATE'
+        );
+        $statement->execute(['user_id' => $userId]);
+        $scope = [];
+        foreach ($statement->fetchAll() as $row) {
+            $scope[(int) $row['empresa_id']][] = (int) $row['almacen_id'];
+        }
+        ksort($scope);
+        foreach ($scope as &$warehouseIds) {
+            $warehouseIds = array_values(array_unique($warehouseIds));
+            sort($warehouseIds);
+        }
+        unset($warehouseIds);
+        return $scope;
+    }
+
+    /** @param array<int, list<int>> $before @param array<int, list<int>> $after @return array{companies_added:list<int>,companies_removed:list<int>,warehouses_added:list<array{company_id:int,warehouse_id:int}>,warehouses_removed:list<array{company_id:int,warehouse_id:int}>} */
+    private function scopeDiff(array $before, array $after): array
+    {
+        $companiesAdded = array_values(array_diff(array_keys($after), array_keys($before)));
+        $companiesRemoved = array_values(array_diff(array_keys($before), array_keys($after)));
+        $warehousesAdded = [];
+        $warehousesRemoved = [];
+        foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $companyId) {
+            foreach (array_diff($after[$companyId] ?? [], $before[$companyId] ?? []) as $warehouseId) {
+                $warehousesAdded[] = ['company_id' => (int) $companyId, 'warehouse_id' => (int) $warehouseId];
+            }
+            foreach (array_diff($before[$companyId] ?? [], $after[$companyId] ?? []) as $warehouseId) {
+                $warehousesRemoved[] = ['company_id' => (int) $companyId, 'warehouse_id' => (int) $warehouseId];
+            }
+        }
+        return [
+            'companies_added' => array_map('intval', $companiesAdded),
+            'companies_removed' => array_map('intval', $companiesRemoved),
+            'warehouses_added' => $warehousesAdded,
+            'warehouses_removed' => $warehousesRemoved,
+        ];
     }
 
     public function transactional(callable $operation): mixed

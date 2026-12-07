@@ -45,13 +45,8 @@ final class UserAdminService
                 'creado_por' => $actorId,
                 'actualizado_por' => $actorId,
             ]);
-            $this->scope->replaceUserScopeAssignments($userId, $data['scope_assignments'], $actorId);
-            $this->audit->recordRequired('usuario.scope_actualizado', $actorId, [
-                'entidad' => 'usuarios',
-                'entidad_id' => (string) $userId,
-                'scope_after' => $data['scope_assignments'],
-                'resultado' => 'ok',
-            ]);
+            $scopeDiff = $this->scope->replaceUserScopeAssignments($userId, $data['scope_assignments'], $actorId);
+            $this->recordScopeAudit($actorId, $userId, $scopeDiff);
             $this->roles->replaceUserRoles($userId, array_map(static fn (array $row): int => (int) $row['id'], $roleRows), $actorId);
             if ($data['activo'] && $roleRows === []) {
                 throw new UserAdminValidationException(['roles' => 'Un usuario activo requiere al menos un rol.']);
@@ -93,21 +88,16 @@ final class UserAdminService
             ]);
             $this->users->setActive($targetUserId, (bool) $data['activo'], $actorId);
             if ($data['scope_explicit']) {
-                $this->scope->replaceUserScopeAssignments($targetUserId, $data['scope_assignments'], $actorId);
+                $scopeDiff = $this->scope->replaceUserScopeAssignments($targetUserId, $data['scope_assignments'], $actorId);
             } else {
-                $this->scope->addUserScopeAssignment(
+                $scopeDiff = $this->scope->addUserScopeAssignment(
                     $targetUserId,
                     $data['company_id'],
                     $data['warehouse_id'],
                     $actorId
                 );
             }
-            $this->audit->recordRequired('usuario.scope_actualizado', $actorId, [
-                'entidad' => 'usuarios',
-                'entidad_id' => (string) $targetUserId,
-                'scope_after' => $data['scope_assignments'],
-                'resultado' => 'ok',
-            ]);
+            $this->recordScopeAudit($actorId, $targetUserId, $scopeDiff);
             $this->roles->replaceUserRoles($targetUserId, array_map(static fn (array $row): int => (int) $row['id'], $roleRows), $actorId);
             $this->auditUser('usuario.actualizado', $actorId, $targetUserId, [
                 'target_user_id' => $targetUserId,
@@ -205,9 +195,12 @@ final class UserAdminService
         $password = (string) ($input['password'] ?? '');
         $companyId = filter_var($input['company_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $warehouseId = filter_var($input['warehouse_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $scopeExplicit = is_array($input['scope_assignments'] ?? null)
-            && $input['scope_assignments'] !== [];
-        if ($scopeExplicit && ($companyId === false || $warehouseId === false)) {
+        $scopeExplicit = array_key_exists('scope_assignments', $input);
+        if ($scopeExplicit && !is_array($input['scope_assignments'])) {
+            throw new UserAdminValidationException(['scope' => 'El alcance no es válido.']);
+        }
+        if ($scopeExplicit && $input['scope_assignments'] !== []
+            && ($companyId === false || $warehouseId === false)) {
             $firstCompany = array_key_first($input['scope_assignments']);
             $firstWarehouses = is_int($firstCompany) || is_string($firstCompany)
                 ? ($input['scope_assignments'][$firstCompany] ?? [])
@@ -225,10 +218,10 @@ final class UserAdminService
         if ($withPassword && !$this->validPassword($password)) {
             $errors['password'] = 'La contraseña debe tener entre 12 y 255 caracteres.';
         }
-        if ($companyId === false) {
+        if (!$scopeExplicit && $companyId === false) {
             $errors['company_id'] = 'La empresa es obligatoria.';
         }
-        if ($warehouseId === false) {
+        if (!$scopeExplicit && $warehouseId === false) {
             $errors['warehouse_id'] = 'El almacén es obligatorio.';
         }
         if ($errors !== []) {
@@ -239,9 +232,9 @@ final class UserAdminService
             'username' => $username,
             'email' => $email,
             'password' => $password,
-            'company_id' => (int) $companyId,
-            'warehouse_id' => (int) $warehouseId,
-            'scope_assignments' => $this->normalizeScopeAssignments($input, (int) $companyId, (int) $warehouseId),
+            'company_id' => $companyId === false ? 0 : (int) $companyId,
+            'warehouse_id' => $warehouseId === false ? 0 : (int) $warehouseId,
+            'scope_assignments' => $this->normalizeScopeAssignments($input, $companyId === false ? 0 : (int) $companyId, $warehouseId === false ? 0 : (int) $warehouseId),
             'scope_explicit' => $scopeExplicit,
             'roles' => $roles,
             'activo' => !array_key_exists('activo', $input) || (bool) $input['activo'],
@@ -275,16 +268,31 @@ final class UserAdminService
     private function normalizeScopeAssignments(array $input, int $companyId, int $warehouseId): array
     {
         $raw = $input['scope_assignments'] ?? null;
-        if (!is_array($raw) || $raw === []) {
+        if (!array_key_exists('scope_assignments', $input)) {
             return [$companyId => [$warehouseId]];
+        }
+        if (!is_array($raw)) {
+            throw new UserAdminValidationException(['scope' => 'El alcance no es válido.']);
         }
         $normalized = [];
         foreach ($raw as $rawCompanyId => $rawWarehouseIds) {
-            if (!is_array($rawWarehouseIds)) {
+            $normalizedCompanyId = filter_var($rawCompanyId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($normalizedCompanyId === false || !is_array($rawWarehouseIds)) {
                 throw new UserAdminValidationException(['scope' => 'El alcance de almacenes no es válido.']);
             }
-            $normalized[(int) $rawCompanyId] = array_values(array_unique(array_map('intval', $rawWarehouseIds)));
+            $normalized[(int) $normalizedCompanyId] ??= [];
+            foreach ($rawWarehouseIds as $rawWarehouseId) {
+                $normalizedWarehouseId = filter_var($rawWarehouseId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($normalizedWarehouseId === false) {
+                    throw new UserAdminValidationException(['scope' => 'El almacén no es válido.']);
+                }
+                $normalized[(int) $normalizedCompanyId][] = (int) $normalizedWarehouseId;
+            }
+            $normalized[(int) $normalizedCompanyId] = array_values(array_unique($normalized[(int) $normalizedCompanyId]));
         }
+        ksort($normalized);
+        foreach ($normalized as &$warehouseIds) { sort($warehouseIds); }
+        unset($warehouseIds);
         return $normalized;
     }
 
@@ -416,6 +424,24 @@ final class UserAdminService
         $this->audit->recordRequired($action, $actorId, $metadata + [
             'entidad' => 'usuarios',
             'entidad_id' => (string) $targetId,
+            'resultado' => 'ok',
+        ]);
+    }
+
+    /** @param array{companies_added:list<int>,companies_removed:list<int>,warehouses_added:list<array{company_id:int,warehouse_id:int}>,warehouses_removed:list<array{company_id:int,warehouse_id:int}>} $diff */
+    private function recordScopeAudit(int $actorId, int $targetId, array $diff): void
+    {
+        if ($diff['companies_added'] === [] && $diff['companies_removed'] === []
+            && $diff['warehouses_added'] === [] && $diff['warehouses_removed'] === []) {
+            return;
+        }
+        $this->audit->recordRequired('usuario.scope_actualizado', $actorId, [
+            'entidad' => 'usuarios',
+            'entidad_id' => (string) $targetId,
+            'companies_added' => $diff['companies_added'],
+            'companies_removed' => $diff['companies_removed'],
+            'warehouses_added' => $diff['warehouses_added'],
+            'warehouses_removed' => $diff['warehouses_removed'],
             'resultado' => 'ok',
         ]);
     }
