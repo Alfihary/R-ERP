@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class ProductPriceHistoryRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
@@ -17,7 +21,7 @@ final class ProductPriceHistoryRepository
      */
     public function insert(array $data): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO producto_precios_historial (
                 producto_precio_id,
                 id_producto,
@@ -81,7 +85,7 @@ final class ProductPriceHistoryRepository
             'cambiado_por' => $data['cambiado_por'],
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**

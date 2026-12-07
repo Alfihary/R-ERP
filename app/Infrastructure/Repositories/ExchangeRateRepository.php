@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class ExchangeRateRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
@@ -139,7 +143,7 @@ final class ExchangeRateRepository
      */
     public function create(array $data, int $actorId): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO tipos_cambio (
                 moneda_origen_id,
@@ -166,7 +170,7 @@ final class ExchangeRateRepository
             'actualizado_por' => $actorId,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**
@@ -179,7 +183,7 @@ final class ExchangeRateRepository
      */
     public function update(int $id, array $data, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE tipos_cambio
             SET moneda_origen_id = :moneda_origen_id,
@@ -199,7 +203,7 @@ final class ExchangeRateRepository
 
     public function setActive(int $id, bool $active, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE tipos_cambio
             SET activo = :activo,

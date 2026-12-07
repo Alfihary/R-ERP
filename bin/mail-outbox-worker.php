@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Core\Env;
 use App\Domain\Mail\MailOutboxProcessor;
 use App\Domain\Mail\ProductionMailOutboxWorker;
+use App\Infrastructure\Database\ConnectionProvider;
 use App\Infrastructure\Database\WriteConnectionProvider;
 use App\Infrastructure\Mail\PHPMailerMailTransport;
 use App\Infrastructure\Repositories\MailConfigurationRepository;
@@ -49,6 +50,7 @@ try {
     }
 
     $connection = new WriteConnectionProvider($databaseConfig);
+    $readConnection = new ConnectionProvider($databaseConfig);
     $pdo = $connection->pdo();
     $lockStatement = $pdo->prepare(
         'SELECT GET_LOCK(:lock_name, :lock_timeout)'
@@ -59,7 +61,7 @@ try {
 
     $processor = new MailOutboxProcessor(
         new ProductTicketEmailOutboxRepository($connection),
-        new MailConfigurationRepository($connection),
+        new MailConfigurationRepository($readConnection, $connection),
         new PHPMailerMailTransport(),
         static fn (string $key): ?string => Env::get($key)
     );

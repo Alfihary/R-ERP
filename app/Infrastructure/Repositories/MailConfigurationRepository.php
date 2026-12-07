@@ -11,9 +11,9 @@ use PDO;
 final class MailConfigurationRepository
 {
     public function __construct(
-        private readonly ConnectionProvider|WriteConnectionProvider $connection
-    )
-    {
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    ) {
     }
 
     /**
@@ -72,7 +72,7 @@ final class MailConfigurationRepository
      */
     public function savePrimaryAccount(array $data): int
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $existing = $this->primaryAccount();
 
         if ($existing === null) {
@@ -136,7 +136,7 @@ final class MailConfigurationRepository
      */
     public function saveRule(string $event, array $data): void
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $statement = $pdo->prepare(
             <<<'SQL'
             INSERT INTO tickets_productos_correo_reglas (
@@ -173,7 +173,7 @@ final class MailConfigurationRepository
 
     public function transaction(callable $callback): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $ownsTransaction = !$pdo->inTransaction();
 
         if ($ownsTransaction) {

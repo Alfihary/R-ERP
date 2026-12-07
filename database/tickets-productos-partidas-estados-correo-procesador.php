@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Core\Env;
 use App\Domain\Mail\MailOutboxProcessor;
 use App\Infrastructure\Database\WriteConnectionProvider;
+use App\Infrastructure\Database\ConnectionProvider;
 use App\Infrastructure\Database\DatabaseTest;
 use App\Infrastructure\Mail\FakeMailTransport;
 use App\Infrastructure\Mail\PHPMailerMailTransport;
@@ -65,6 +66,7 @@ try {
     }
 
     $writeConnectionProvider = new WriteConnectionProvider($databaseConfig);
+    $readConnectionProvider = new ConnectionProvider($databaseConfig);
 
     if ($command === 'functional:test') {
         $GLOBALS['tp_mail_processor_connection'] = $writeConnectionProvider;
@@ -84,7 +86,7 @@ try {
             };
         $processor = new MailOutboxProcessor(
             new ProductTicketEmailOutboxRepository($writeConnectionProvider),
-            new MailConfigurationRepository($writeConnectionProvider),
+            new MailConfigurationRepository($readConnectionProvider, $writeConnectionProvider),
             $transport,
             $secretResolver
         );

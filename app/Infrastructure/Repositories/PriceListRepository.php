@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class PriceListRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
     public function beginTransaction(): bool
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
 
         if ($pdo->inTransaction()) {
             return false;
@@ -28,14 +32,14 @@ final class PriceListRepository
     public function commit(bool $ownsTransaction = true): void
     {
         if ($ownsTransaction) {
-            $this->connection->pdo()->commit();
+            $this->writeConnection->pdo()->commit();
         }
     }
 
     public function rollBack(bool $ownsTransaction = true): void
     {
-        if ($ownsTransaction && $this->connection->pdo()->inTransaction()) {
-            $this->connection->pdo()->rollBack();
+        if ($ownsTransaction && $this->writeConnection->pdo()->inTransaction()) {
+            $this->writeConnection->pdo()->rollBack();
         }
     }
 
@@ -79,7 +83,7 @@ final class PriceListRepository
      */
     public function findNotDeletedByIdForUpdate(int $id): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT *
              FROM listas_precios
              WHERE id = :id
@@ -212,7 +216,7 @@ final class PriceListRepository
      */
     public function insert(array $data): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO listas_precios (
                 clave,
                 nombre,
@@ -244,7 +248,7 @@ final class PriceListRepository
             'actualizado_por' => $data['actualizado_por'] ?? null,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**
@@ -252,7 +256,7 @@ final class PriceListRepository
      */
     public function update(int $id, array $data): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE listas_precios
              SET clave = :clave,
                  nombre = :nombre,
@@ -279,7 +283,7 @@ final class PriceListRepository
 
     public function activate(int $id, int $userId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE listas_precios
              SET activo = 1,
                  actualizado_en = CURRENT_TIMESTAMP,
@@ -295,7 +299,7 @@ final class PriceListRepository
 
     public function deactivate(int $id, int $userId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE listas_precios
              SET activo = 0,
                  es_predeterminada = 0,
@@ -312,7 +316,7 @@ final class PriceListRepository
 
     public function clearDefault(int $userId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE listas_precios
              SET es_predeterminada = 0,
                  actualizado_en = CURRENT_TIMESTAMP,
@@ -325,7 +329,7 @@ final class PriceListRepository
 
     public function setDefault(int $id, int $userId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE listas_precios
              SET es_predeterminada = 1,
                  actualizado_en = CURRENT_TIMESTAMP,
@@ -342,7 +346,7 @@ final class PriceListRepository
 
     public function softDelete(int $id, int $userId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE listas_precios
              SET activo = 0,
                  actualizado_en = CURRENT_TIMESTAMP,

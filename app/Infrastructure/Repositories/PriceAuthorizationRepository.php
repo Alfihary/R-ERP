@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class PriceAuthorizationRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
     public function beginTransaction(): bool
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
 
         if ($pdo->inTransaction()) {
             return false;
@@ -29,14 +33,14 @@ final class PriceAuthorizationRepository
     public function commit(bool $ownsTransaction = true): void
     {
         if ($ownsTransaction) {
-            $this->connection->pdo()->commit();
+            $this->writeConnection->pdo()->commit();
         }
     }
 
     public function rollBack(bool $ownsTransaction = true): void
     {
-        if ($ownsTransaction && $this->connection->pdo()->inTransaction()) {
-            $this->connection->pdo()->rollBack();
+        if ($ownsTransaction && $this->writeConnection->pdo()->inTransaction()) {
+            $this->writeConnection->pdo()->rollBack();
         }
     }
 
@@ -62,7 +66,7 @@ final class PriceAuthorizationRepository
      */
     public function findByIdForUpdate(int $id): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT *
              FROM autorizaciones_precio
              WHERE id = :id
@@ -111,7 +115,7 @@ final class PriceAuthorizationRepository
         int $documentoId,
         int $documentoPartidaId
     ): ?array {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT *
              FROM autorizaciones_precio
              WHERE documento_tipo = :documento_tipo
@@ -166,7 +170,7 @@ final class PriceAuthorizationRepository
      */
     public function insert(array $data): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO autorizaciones_precio (
                 folio,
                 empresa_id,
@@ -234,7 +238,7 @@ final class PriceAuthorizationRepository
             'actualizado_por' => $data['actualizado_por'] ?? null,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**
@@ -269,7 +273,7 @@ final class PriceAuthorizationRepository
             return;
         }
 
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE autorizaciones_precio
              SET ' . implode(', ', $sets) . '
              WHERE id = :id'

@@ -72,6 +72,11 @@ $setProviderPdo = static function (WriteConnectionProvider $provider, PDO $pdo):
     $property->setAccessible(true);
     $property->setValue($provider, $pdo);
 };
+$setReadProviderPdo = static function (ConnectionProvider $provider, PDO $pdo): void {
+    $property = new ReflectionProperty(ConnectionProvider::class, 'pdo');
+    $property->setAccessible(true);
+    $property->setValue($provider, $pdo);
+};
 $providerOf = static function (object $object): mixed {
     $property = new ReflectionProperty($object, 'connection');
     $property->setAccessible(true);
@@ -108,8 +113,8 @@ try {
     $actionRepositorySource = $source('app/Infrastructure/Repositories/MailOutboxActionRepository.php');
     $queryRepositorySource = $source('app/Infrastructure/Repositories/MailOutboxQueryRepository.php');
     $assert(str_contains($worker, 'new WriteConnectionProvider($databaseConfig)'), 'RW4 worker WRITE provider wiring is missing.');
-    $assert(!str_contains($worker, 'new ConnectionProvider'), 'RW4 worker legacy provider fallback detected.');
-    $assert(!str_contains($worker, 'ReadConnectionProvider'), 'RW4 worker READ provider fallback detected.');
+    $assert(str_contains($worker, 'new ConnectionProvider($databaseConfig)'), 'RW4 worker READ provider wiring is missing.');
+    $assert(str_contains($worker, 'new MailConfigurationRepository($readConnectionProvider, $writeConnectionProvider)'), 'RW4 worker mail configuration READ/WRITE wiring is missing.');
     $assert(!preg_match('/\$writeConnectionProvider\s*->\s*pdo\s*\(/', $bootstrap), 'RW4 bootstrap eagerly opens WRITE PDO.');
     $assert(str_contains($bootstrap, 'new MailOutboxQueryRepository($connection)'), 'RW4 admin GET query graph changed unexpectedly.');
     $assert(str_contains($bootstrap, 'new MailOutboxActionRepository($writeConnectionProvider)'), 'RW4 admin action graph is not WRITE-bound.');
@@ -121,11 +126,21 @@ try {
     $workerProvider = $newProvider();
     $workerPdo = $pdoFor();
     $setProviderPdo($workerProvider, $workerPdo);
+    $workerReadProvider = new ConnectionProvider([
+        'host' => 'invalid-rw4-host',
+        'port' => 3306,
+        'name' => 'rw4_no_connection',
+        'username' => 'rw4_read_fixture',
+        'password' => 'rw4_read_password_fixture',
+    ]);
+    $setReadProviderPdo($workerReadProvider, $workerPdo);
     $workerOutbox = new ProductTicketEmailOutboxRepository($workerProvider);
-    $workerConfig = new MailConfigurationRepository($workerProvider);
+    $workerConfig = new MailConfigurationRepository($workerReadProvider, $workerProvider);
     $processor = new MailOutboxProcessor($workerOutbox, $workerConfig, new FakeMailTransport());
     $assert($propertyOf($processor, 'outbox') === $workerOutbox && $propertyOf($processor, 'configuration') === $workerConfig, 'RW4 processor graph was not instantiated with real dependencies.');
-    $assert($providerOf($workerOutbox) === $workerProvider && $providerOf($workerConfig) === $workerProvider, 'RW4 worker provider identity failed.');
+    $workerWriteProperty = new ReflectionProperty($workerConfig, 'writeConnection');
+    $workerWriteProperty->setAccessible(true);
+    $assert($providerOf($workerOutbox) === $workerProvider && $propertyOf($workerConfig, 'connection') === $workerReadProvider && $workerWriteProperty->getValue($workerConfig) === $workerProvider, 'RW4 worker provider identity failed.');
     $assert($workerProvider->pdo() === $workerPdo && $workerProvider->pdo() === $workerProvider->pdo(), 'RW4 worker PDO identity failed.');
 
     $adminProvider = $newProvider();
@@ -161,7 +176,7 @@ try {
 
     foreach (['APP_DB_USER' => 'r_erp_tickets_qa_setup', 'APP_DB_PASSWORD' => 'rw4_legacy_dummy', 'APP_DB_WRITE_USER' => null, 'APP_DB_WRITE_PASSWORD' => null] as $key => $value) { $set($key, $value); }
     $workerFailure = false;
-    try { $missing = $newProvider(['user' => '', 'password' => '']); $missingOutbox = new ProductTicketEmailOutboxRepository($missing); $missingConfig = new MailConfigurationRepository($missing); (new MailOutboxProcessor($missingOutbox, $missingConfig, new FakeMailTransport()))->recoverStaleProcessing(); } catch (RuntimeException $exception) { $workerFailure = $exception->getMessage() === 'Write database credentials are not configured.'; }
+    try { $missing = $newProvider(['user' => '', 'password' => '']); $missingRead = new ConnectionProvider(['host' => 'invalid-rw4-host', 'port' => 3306, 'name' => 'rw4_no_connection', 'username' => 'rw4_read_fixture', 'password' => 'rw4_read_password_fixture']); $missingOutbox = new ProductTicketEmailOutboxRepository($missing); $missingConfig = new MailConfigurationRepository($missingRead, $missing); (new MailOutboxProcessor($missingOutbox, $missingConfig, new FakeMailTransport()))->recoverStaleProcessing(); } catch (RuntimeException $exception) { $workerFailure = $exception->getMessage() === 'Write database credentials are not configured.'; }
     $assert($workerFailure, 'RW4 worker fail-closed behavior was not tested independently.');
     $retryFailure = false;
     try { $missing = $newProvider(['user' => '', 'password' => '']); $audit = new AuditRepository($missing); (new MailOutboxActionService($missing, new MailOutboxActionRepository($missing), new AuditService($audit), $audit))->retry(1, 42, [3]); } catch (RuntimeException $exception) { $retryFailure = $exception->getMessage() === 'Write database credentials are not configured.'; }

@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class FolioSeriesRepository
 {
     public const FORMAT = '{PREFIJO}-{ALMACEN}{NUMERO}';
 
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
@@ -131,7 +135,7 @@ final class FolioSeriesRepository
      */
     public function create(array $data): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO series_documentales (
                 empresa_id,
@@ -186,7 +190,7 @@ final class FolioSeriesRepository
             'actor_id_update' => $data['actor_id'],
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**
@@ -194,7 +198,7 @@ final class FolioSeriesRepository
      */
     public function update(int $id, array $data): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE series_documentales
             SET empresa_id = :empresa_id,
@@ -461,7 +465,7 @@ final class FolioSeriesRepository
 
     private function setActive(int $id, bool $active, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE series_documentales
              SET activo = :activo,
                  actualizado_por = :actor_id

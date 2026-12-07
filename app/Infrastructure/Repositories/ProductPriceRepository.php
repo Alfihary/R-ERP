@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class ProductPriceRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
     public function beginTransaction(): bool
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
 
         if ($pdo->inTransaction()) {
             return false;
@@ -28,14 +32,14 @@ final class ProductPriceRepository
     public function commit(bool $ownsTransaction = true): void
     {
         if ($ownsTransaction) {
-            $this->connection->pdo()->commit();
+            $this->writeConnection->pdo()->commit();
         }
     }
 
     public function rollBack(bool $ownsTransaction = true): void
     {
-        if ($ownsTransaction && $this->connection->pdo()->inTransaction()) {
-            $this->connection->pdo()->rollBack();
+        if ($ownsTransaction && $this->writeConnection->pdo()->inTransaction()) {
+            $this->writeConnection->pdo()->rollBack();
         }
     }
 
@@ -85,7 +89,7 @@ final class ProductPriceRepository
      */
     public function findByIdForUpdate(int $id): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT *
              FROM producto_precios
              WHERE id = :id
@@ -128,7 +132,7 @@ final class ProductPriceRepository
         string $idProducto,
         int $listaPrecioId
     ): ?array {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT *
              FROM producto_precios
              WHERE id_producto = :id_producto
@@ -166,7 +170,7 @@ final class ProductPriceRepository
      */
     public function findAllByProductForUpdate(string $idProducto): array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT *
              FROM producto_precios
              WHERE id_producto = :id_producto
@@ -183,7 +187,7 @@ final class ProductPriceRepository
      */
     public function insert(array $data): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO producto_precios (
                 id_producto,
                 lista_precio_id,
@@ -221,7 +225,7 @@ final class ProductPriceRepository
             'actualizado_por' => $data['actualizado_por'] ?? null,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**
@@ -229,7 +233,7 @@ final class ProductPriceRepository
      */
     public function update(int $id, array $data): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE producto_precios
              SET moneda_id = :moneda_id,
                  precio_lista = :precio_lista,
@@ -256,7 +260,7 @@ final class ProductPriceRepository
 
     public function softDelete(int $id, int $usuarioId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE producto_precios
              SET activo = 0,
                  actualizado_en = CURRENT_TIMESTAMP,
@@ -275,7 +279,7 @@ final class ProductPriceRepository
 
     public function reactivate(int $id, int $usuarioId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE producto_precios
              SET activo = 1,
                  actualizado_en = CURRENT_TIMESTAMP,
@@ -313,7 +317,7 @@ final class ProductPriceRepository
      */
     public function productForUpdate(string $idProducto): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT id_producto, descripcion, moneda_id, activo, eliminado_en
              FROM productos
              WHERE id_producto = :id_producto
@@ -425,7 +429,7 @@ final class ProductPriceRepository
         int $currencyId,
         int $actorId
     ): void {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE productos
              SET moneda_id = :moneda_id,
                  actualizado_por = :actualizado_por

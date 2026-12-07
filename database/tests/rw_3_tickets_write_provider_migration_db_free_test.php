@@ -211,7 +211,7 @@ try {
     $assert(str_contains($bootstrap, '$productRequestTicketsWrite = new ProductRequestTicketService('), 'RW3-01 WRITE ticket service construction missing.');
     $assert(str_contains($bootstrap, 'new ProductRequestTicketRepository($writeConnectionProvider)'), 'RW3-06 ticket repository is not wired to WRITE provider.');
     $assert(str_contains($bootstrap, 'new ProductTicketEmailOutboxRepository($writeConnectionProvider)'), 'RW3-14 ticket outbox is not wired to shared WRITE provider.');
-    $assert(str_contains($bootstrap, 'new MailConfigurationRepository($writeConnectionProvider)'), 'RW3-09 mail configuration is not wired to shared WRITE provider.');
+    $assert(str_contains($bootstrap, 'new MailConfigurationRepository($connection, $writeConnectionProvider)'), 'RW3-09 mail configuration is not wired to explicit READ/WRITE providers.');
     $assert(!preg_match('/\$(?:read|write)ConnectionProvider\s*->\s*pdo\s*\(/', $bootstrap), 'RW3-03 bootstrap eagerly opens a semantic provider.');
     $assert(!str_contains($bootstrap, 'new PDO'), 'RW3-03 bootstrap constructs PDO directly.');
     $assert(str_contains($bootstrap, '$productRequestTicketsWrite'), 'RW3-01 WRITE service is not passed to the controller.');
@@ -226,7 +226,8 @@ try {
 
     $assert(str_contains($outboxRepository, 'ConnectionProvider|WriteConnectionProvider|PDO'), 'RW3-14 outbox repository does not accept WRITE provider.');
     $assert(str_contains($outboxRepository, '$this->connection instanceof WriteConnectionProvider'), 'RW3-14 outbox does not resolve the WRITE provider.');
-    $assert(str_contains($mailConfigurationRepository, 'ConnectionProvider|WriteConnectionProvider'), 'RW3-09 mail configuration repository does not accept WRITE provider.');
+    $assert(str_contains($mailConfigurationRepository, 'private readonly ConnectionProvider $connection'), 'RW3-09 mail configuration repository lacks explicit READ provider.');
+    $assert(str_contains($mailConfigurationRepository, 'private readonly WriteConnectionProvider $writeConnection'), 'RW3-09 mail configuration repository lacks explicit WRITE provider.');
 
     $rw3BaselineCommit = 'ed626c872b394e888cc1d9c433683b6115b8f123';
     $historicalSource = static function (string $relativePath) use ($rw3BaselineCommit): string {
@@ -283,7 +284,7 @@ try {
     }
 
     $ticketRepository = new ProductRequestTicketRepository($writeProvider);
-    $mailConfigurationRepository = new MailConfigurationRepository($writeProvider);
+    $mailConfigurationRepository = new MailConfigurationRepository($legacyProvider, $writeProvider);
     $outboxRepository = new ProductTicketEmailOutboxRepository($writeProvider);
     foreach ([
         $ticketRepository,
@@ -292,8 +293,14 @@ try {
     ] as $index => $repositoryInstance) {
         $property = new ReflectionProperty($repositoryInstance, 'connection');
         $property->setAccessible(true);
-        $assert($property->getValue($repositoryInstance) === $writeProvider, 'RW3 shared WRITE provider identity failed at dependency ' . $index . '.');
+        $expectedProvider = $repositoryInstance === $mailConfigurationRepository
+            ? $legacyProvider
+            : $writeProvider;
+        $assert($property->getValue($repositoryInstance) === $expectedProvider, 'RW3 provider identity failed at dependency ' . $index . '.');
     }
+    $writeProperty = new ReflectionProperty($mailConfigurationRepository, 'writeConnection');
+    $writeProperty->setAccessible(true);
+    $assert($writeProperty->getValue($mailConfigurationRepository) === $writeProvider, 'RW3 mail WRITE provider identity failed.');
 
     $pdo = new PDO('sqlite::memory:');
     $pdoProperty = new ReflectionProperty(WriteConnectionProvider::class, 'pdo');

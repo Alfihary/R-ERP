@@ -201,13 +201,13 @@ $classifications = new ClassificationService(
     new ClassificationRepository($connection)
 );
 $exchangeRates = new ExchangeRateService(
-    new ExchangeRateRepository($connection)
+    new ExchangeRateRepository($connection, $writeConnectionProvider)
 );
 $satCatalogs = new SatCatalogService(new SatCatalogRepository($connection));
 $companyRepository = new CompanyRepository($connection);
 $warehouseRepository = new WarehouseRepository($connection);
-$folioSeriesRepository = new FolioSeriesRepository($connection);
-$folioService = new FolioService(new FolioRepository($connection));
+$folioSeriesRepository = new FolioSeriesRepository($connection, $writeConnectionProvider);
+$folioService = new FolioService(new FolioRepository($connection, $writeConnectionProvider));
 $companies = new CompanyService($companyRepository);
 $warehouses = new WarehouseService($warehouseRepository);
 $credentials = new CredentialService(
@@ -246,11 +246,11 @@ $vcardProducts = new VcardProductService(
     $vcards
 );
 $productPrices = new ProductPriceService(
-    new ProductPriceRepository($connection),
-    new PriceListRepository($connection),
-    new ProductPriceHistoryRepository($connection)
+    new ProductPriceRepository($connection, $writeConnectionProvider),
+    new PriceListRepository($connection, $writeConnectionProvider),
+    new ProductPriceHistoryRepository($connection, $writeConnectionProvider)
 );
-$priceLists = new PriceListService(new PriceListRepository($connection));
+$priceLists = new PriceListService(new PriceListRepository($connection, $writeConnectionProvider));
 $products = new ProductService(
     $productRepository,
     $audit,
@@ -327,7 +327,7 @@ $inventoryTransfers = new InventoryTransferService(
 );
 $inventoryQueries = new InventoryQueryRepository($connection);
 $mailConfiguration = new MailConfigurationService(
-    new MailConfigurationRepository($connection)
+    new MailConfigurationRepository($connection, $writeConnectionProvider)
 );
 $productTicketEmailNotifications = new ProductTicketEmailNotificationService(
     $mailConfiguration,
@@ -347,7 +347,7 @@ $productTicketEmailNotifications = new ProductTicketEmailNotificationService(
     )
 );
 $mailConfigurationWrite = new MailConfigurationService(
-    new MailConfigurationRepository($writeConnectionProvider)
+    new MailConfigurationRepository($connection, $writeConnectionProvider)
 );
 $productTicketEmailNotificationsWrite = new ProductTicketEmailNotificationService(
     $mailConfigurationWrite,

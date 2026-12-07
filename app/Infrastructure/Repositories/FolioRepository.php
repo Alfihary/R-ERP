@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class FolioRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        private readonly WriteConnectionProvider $writeConnection
+    )
     {
     }
 
     public function beginTransaction(): bool
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
 
         if ($pdo->inTransaction()) {
             return false;
@@ -29,14 +33,14 @@ final class FolioRepository
     public function commit(bool $ownsTransaction = true): void
     {
         if ($ownsTransaction) {
-            $this->connection->pdo()->commit();
+            $this->writeConnection->pdo()->commit();
         }
     }
 
     public function rollBack(bool $ownsTransaction = true): void
     {
-        if ($ownsTransaction && $this->connection->pdo()->inTransaction()) {
-            $this->connection->pdo()->rollBack();
+        if ($ownsTransaction && $this->writeConnection->pdo()->inTransaction()) {
+            $this->writeConnection->pdo()->rollBack();
         }
     }
 
@@ -49,7 +53,7 @@ final class FolioRepository
         string $tipoDocumento,
         string $codigoSerie
     ): ?array {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             SELECT
                 id,
@@ -124,7 +128,7 @@ final class FolioRepository
      */
     public function insertDocumentoFolio(array $data): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO documentos_folios (
                 serie_documental_id,
@@ -179,7 +183,7 @@ final class FolioRepository
             'creado_por_usuario_id' => $data['creado_por_usuario_id'],
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     public function updateSerieNextNumber(
@@ -187,7 +191,7 @@ final class FolioRepository
         int $nextNumber,
         ?int $anioActual
     ): void {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE series_documentales
              SET siguiente_numero = :siguiente_numero,
                  anio_actual = :anio_actual
