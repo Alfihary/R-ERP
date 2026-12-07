@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Auth;
 
 use App\Core\Session;
+use App\Domain\Audit\AuditRecorderInterface;
 use App\Infrastructure\Repositories\UserRepository;
 
 final class AuthService
@@ -14,7 +15,8 @@ final class AuthService
 
     public function __construct(
         private readonly UserRepository $users,
-        private readonly Session $session
+        private readonly Session $session,
+        private readonly ?AuditRecorderInterface $audit = null
     ) {
     }
 
@@ -32,7 +34,18 @@ final class AuthService
             : self::DUMMY_PASSWORD_HASH;
 
         if ($password === '' || !password_verify($password, $hash) || !$eligible) {
+            $this->audit?->record('auth.login.fallido', null, [
+                'entidad' => 'usuarios',
+                'resultado' => 'failed',
+            ]);
             return false;
+        }
+
+        if (password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+            $this->users->updatePasswordHash(
+                (int) $user['id'],
+                password_hash($password, PASSWORD_DEFAULT)
+            );
         }
 
         $this->session->regenerate();
@@ -40,6 +53,12 @@ final class AuthService
             'user_id' => (int) $user['id'],
             'username' => (string) $user['username'],
             'email' => (string) $user['email'],
+        ]);
+
+        $this->audit?->record('auth.login.exitoso', (int) $user['id'], [
+            'entidad' => 'usuarios',
+            'entidad_id' => (string) $user['id'],
+            'resultado' => 'ok',
         ]);
 
         return true;

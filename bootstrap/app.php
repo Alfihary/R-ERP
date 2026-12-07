@@ -190,9 +190,9 @@ if (!is_array($databaseConfig)) {
 $connection = new ConnectionProvider($databaseConfig);
 $readConnectionProvider = new ReadConnectionProvider($databaseConfig);
 $writeConnectionProvider = new WriteConnectionProvider($databaseConfig);
-$auditRepository = new AuditRepository($connection);
+$auditRepository = new AuditRepository($connection, $writeConnectionProvider);
 $audit = new AuditService($auditRepository);
-$auth = new AuthService(new UserRepository($connection), $session);
+$auth = new AuthService(new UserRepository($connection, $writeConnectionProvider), $session, $audit);
 $permissions = new PermissionService(new PermissionRepository($connection));
 $sidebarNavigation = new SidebarNavigationService($permissions);
 View::setSidebarNavigation($sidebarNavigation);
@@ -211,11 +211,12 @@ $folioService = new FolioService(new FolioRepository($connection, $writeConnecti
 $companies = new CompanyService($companyRepository);
 $warehouses = new WarehouseService($warehouseRepository);
 $credentials = new CredentialService(
-    new UserCredentialRepository($connection)
+    new UserCredentialRepository($connection, $writeConnectionProvider)
 );
+$credentialTokenRepository = new CredentialTokenRepository($connection, $writeConnectionProvider);
 $credentialTokens = new CredentialTokenService(
     $credentials,
-    new CredentialTokenRepository($connection),
+    $credentialTokenRepository,
     $audit
 );
 $credentialQr = new CredentialQrService();
@@ -376,7 +377,7 @@ $productRequestTicketsWrite = new ProductRequestTicketService(
         new ResponsibleRecipientRepository($readConnectionProvider)
     )
 );
-$userScope = new UserScopeService(new ScopeRepository($connection));
+$userScope = new UserScopeService(new ScopeRepository($connection, $writeConnectionProvider));
 $scopeContext = new ScopeContextService($userScope, $session);
 $catalogController = new CatalogController(
     $config,
@@ -611,14 +612,15 @@ $productRequestTicketController = new ProductRequestTicketController(
     $csrf,
     $productRequestTicketsWrite
 );
-$adminUserRepository = new UserRepository($connection);
-$adminRoleRepository = new \App\Infrastructure\Repositories\RoleRepository($connection);
-$adminScopeRepository = new ScopeRepository($connection);
+$adminUserRepository = new UserRepository($connection, $writeConnectionProvider);
+$adminRoleRepository = new \App\Infrastructure\Repositories\RoleRepository($connection, $writeConnectionProvider);
+$adminScopeRepository = new ScopeRepository($connection, $writeConnectionProvider);
 $adminUserService = new \App\Domain\Users\UserAdminService(
     $adminUserRepository,
     $adminRoleRepository,
     $adminScopeRepository,
-    $audit
+    $audit,
+    $credentialTokenRepository
 );
 $adminUserController = new AdminUserController(
     $config,

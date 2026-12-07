@@ -6,11 +6,17 @@ namespace App\Infrastructure\Repositories;
 
 use App\Domain\Scope\ScopeRepositoryInterface;
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class ScopeRepository implements ScopeRepositoryInterface
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     /**
@@ -154,16 +160,13 @@ final class ScopeRepository implements ScopeRepositoryInterface
 
     public function replaceUserScope(int $userId, int $companyId, int $warehouseId, int $actorId): void
     {
-        $pdo = $this->connection->pdo();
-        $deactivateCompanies = $pdo->prepare(
-            'UPDATE usuario_empresas SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
-                    eliminado_por = :actor_deleted, actualizado_por = :actor_updated
-             WHERE usuario_id = :user_id AND empresa_id <> :company_id AND activo = 1'
-        );
-        $deactivateCompanies->execute([
-            'actor_deleted' => $actorId, 'actor_updated' => $actorId,
-            'user_id' => $userId, 'company_id' => $companyId,
-        ]);
+        $this->replaceUserScopeAssignments($userId, [$companyId => [$warehouseId]], $actorId);
+    }
+
+    public function addUserScopeAssignment(int $userId, int $companyId, int $warehouseId, int $actorId): void
+    {
+        $this->validateUserScopeAssignments([$companyId => [$warehouseId]]);
+        $pdo = $this->writeConnection->pdo();
         $company = $pdo->prepare(
             'INSERT INTO usuario_empresas (usuario_id, empresa_id, activo, creado_por, actualizado_por)
              VALUES (:user_id, :company_id, 1, :actor_created, :actor_updated)
@@ -172,17 +175,8 @@ final class ScopeRepository implements ScopeRepositoryInterface
         );
         $company->execute([
             'user_id' => $userId, 'company_id' => $companyId,
-            'actor_created' => $actorId, 'actor_updated' => $actorId, 'actor_update' => $actorId,
-        ]);
-
-        $warehouseRows = $pdo->prepare(
-            'UPDATE usuario_almacenes SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
-                    eliminado_por = :actor_deleted, actualizado_por = :actor_updated
-             WHERE usuario_id = :user_id AND almacen_id <> :warehouse_id AND activo = 1'
-        );
-        $warehouseRows->execute([
-            'actor_deleted' => $actorId, 'actor_updated' => $actorId,
-            'user_id' => $userId, 'warehouse_id' => $warehouseId,
+            'actor_created' => $actorId, 'actor_updated' => $actorId,
+            'actor_update' => $actorId,
         ]);
         $warehouse = $pdo->prepare(
             'INSERT INTO usuario_almacenes (usuario_id, empresa_id, almacen_id, activo, creado_por, actualizado_por)
@@ -193,14 +187,122 @@ final class ScopeRepository implements ScopeRepositoryInterface
         $warehouse->execute([
             'user_id' => $userId, 'company_id' => $companyId,
             'warehouse_id' => $warehouseId, 'actor_created' => $actorId,
-            'actor_updated' => $actorId,
-            'actor_update' => $actorId,
+            'actor_updated' => $actorId, 'actor_update' => $actorId,
         ]);
+    }
+
+    /** @param array<int,list<int>> $assignments */
+    public function validateUserScopeAssignments(array $assignments): void
+    {
+        $pdo = $this->writeConnection->pdo();
+        if ($assignments === []) {
+            throw new \InvalidArgumentException('At least one company scope is required.');
+        }
+        $companyCheck = $pdo->prepare(
+            'SELECT COUNT(*) FROM empresas
+             WHERE id = :id AND activo = 1 AND eliminado_en IS NULL'
+        );
+        $warehouseCheck = $pdo->prepare(
+            'SELECT COUNT(*) FROM almacenes
+             WHERE id = :warehouse_id AND empresa_id = :company_id
+               AND activo = 1 AND eliminado_en IS NULL'
+        );
+        foreach ($assignments as $companyId => $warehouseIds) {
+            if (!is_array($warehouseIds) || $warehouseIds === []) {
+                throw new \InvalidArgumentException('Every assigned company must have a warehouse.');
+            }
+            $companyCheck->execute(['id' => (int) $companyId]);
+            if ((int) $companyCheck->fetchColumn() !== 1) {
+                throw new \InvalidArgumentException('The requested company is not active.');
+            }
+            foreach ($warehouseIds as $warehouseId) {
+                $warehouseCheck->execute([
+                    'warehouse_id' => (int) $warehouseId,
+                    'company_id' => (int) $companyId,
+                ]);
+                if ((int) $warehouseCheck->fetchColumn() !== 1) {
+                    throw new \InvalidArgumentException('The warehouse does not belong to the requested company.');
+                }
+            }
+        }
+    }
+
+    /**
+     * @param array<int|string, list<int|string>> $assignments company id => warehouse ids
+     */
+    public function replaceUserScopeAssignments(int $userId, array $assignments, int $actorId): void
+    {
+        $normalized = [];
+        foreach ($assignments as $companyId => $warehouseIds) {
+            $companyId = filter_var($companyId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($companyId === false || !is_array($warehouseIds)) {
+                throw new \InvalidArgumentException('Invalid user scope assignment.');
+            }
+            $normalized[(int) $companyId] = [];
+            foreach ($warehouseIds as $warehouseId) {
+                $warehouseId = filter_var($warehouseId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($warehouseId === false) {
+                    throw new \InvalidArgumentException('Invalid warehouse scope assignment.');
+                }
+                $normalized[(int) $companyId][] = (int) $warehouseId;
+            }
+            $normalized[(int) $companyId] = array_values(array_unique($normalized[(int) $companyId]));
+        }
+
+        if ($normalized === [] || in_array([], $normalized, true)) {
+            throw new \InvalidArgumentException('Every assigned company must have a warehouse.');
+        }
+
+        $this->validateUserScopeAssignments($normalized);
+        $pdo = $this->writeConnection->pdo();
+        $deactivateCompanies = $pdo->prepare(
+            'UPDATE usuario_empresas SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
+                    eliminado_por = :actor_deleted, actualizado_por = :actor_updated
+             WHERE usuario_id = :user_id AND activo = 1'
+        );
+        $deactivateCompanies->execute([
+            'actor_deleted' => $actorId, 'actor_updated' => $actorId, 'user_id' => $userId,
+        ]);
+        $deactivateWarehouses = $pdo->prepare(
+            'UPDATE usuario_almacenes SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
+                    eliminado_por = :actor_deleted, actualizado_por = :actor_updated
+             WHERE usuario_id = :user_id AND activo = 1'
+        );
+        $deactivateWarehouses->execute([
+            'actor_deleted' => $actorId, 'actor_updated' => $actorId, 'user_id' => $userId,
+        ]);
+
+        $company = $pdo->prepare(
+            'INSERT INTO usuario_empresas (usuario_id, empresa_id, activo, creado_por, actualizado_por)
+             VALUES (:user_id, :company_id, 1, :actor_created, :actor_updated)
+             ON DUPLICATE KEY UPDATE activo = 1, eliminado_en = NULL,
+                eliminado_por = NULL, actualizado_por = :actor_update'
+        );
+        $warehouse = $pdo->prepare(
+            'INSERT INTO usuario_almacenes (usuario_id, empresa_id, almacen_id, activo, creado_por, actualizado_por)
+             VALUES (:user_id, :company_id, :warehouse_id, 1, :actor_created, :actor_updated)
+             ON DUPLICATE KEY UPDATE empresa_id = VALUES(empresa_id), activo = 1,
+                eliminado_en = NULL, eliminado_por = NULL, actualizado_por = :actor_update'
+        );
+        foreach ($normalized as $companyId => $warehouseIds) {
+            $company->execute([
+                'user_id' => $userId, 'company_id' => $companyId,
+                'actor_created' => $actorId, 'actor_updated' => $actorId,
+                'actor_update' => $actorId,
+            ]);
+            foreach ($warehouseIds as $warehouseId) {
+                $warehouse->execute([
+                    'user_id' => $userId, 'company_id' => $companyId,
+                    'warehouse_id' => $warehouseId, 'actor_created' => $actorId,
+                    'actor_updated' => $actorId, 'actor_update' => $actorId,
+                ]);
+            }
+        }
     }
 
     public function transactional(callable $operation): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $owns = !$pdo->inTransaction();
         if ($owns) {
             $pdo->beginTransaction();

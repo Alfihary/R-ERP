@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 
 final class UserRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     /**
@@ -188,7 +194,7 @@ final class UserRepository
 
     public function create(string $username, string $email, string $passwordHash): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO usuarios (username, email, password_hash, activo)
             VALUES (:username, :email, :password_hash, 1)
@@ -200,12 +206,12 @@ final class UserRepository
             'password_hash' => $passwordHash,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     public function updatePasswordHash(int $userId, string $passwordHash): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE usuarios
             SET password_hash = :password_hash,
@@ -224,7 +230,7 @@ final class UserRepository
     /** @return array<string, mixed>|null */
     public function findByIdForUpdate(int $userId): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT id, username, email, password_hash, activo, ultimo_acceso_en,
                     actualizado_en, eliminado_en
              FROM usuarios WHERE id = :id LIMIT 1 FOR UPDATE'
@@ -248,19 +254,19 @@ final class UserRepository
     /** @param array{username:string,email:string,password_hash:string,activo:int,creado_por:int,actualizado_por:int} $data */
     public function insertAdmin(array $data): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO usuarios (username, email, password_hash, activo, creado_por, actualizado_por)
              VALUES (:username, :email, :password_hash, :activo, :creado_por, :actualizado_por)'
         );
         $statement->execute($data);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /** @param array{username:string,email:string,actualizado_por:int} $data */
     public function updateAdmin(int $userId, array $data): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE usuarios SET username = :username, email = :email,
                     actualizado_por = :actualizado_por
              WHERE id = :id AND eliminado_en IS NULL'
@@ -270,7 +276,7 @@ final class UserRepository
 
     public function setActive(int $userId, bool $active, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE usuarios SET activo = :activo, actualizado_por = :actor_id
              WHERE id = :id AND eliminado_en IS NULL'
         );
@@ -283,7 +289,7 @@ final class UserRepository
 
     public function softDelete(int $userId, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE usuarios SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
                     eliminado_por = :actor_deleted, actualizado_por = :actor_updated
              WHERE id = :id AND eliminado_en IS NULL'
@@ -297,7 +303,7 @@ final class UserRepository
 
     public function updateAdminPassword(int $userId, string $hash, int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE usuarios SET password_hash = :hash, actualizado_por = :actor_id
              WHERE id = :id AND eliminado_en IS NULL'
         );
@@ -307,7 +313,7 @@ final class UserRepository
     /** @return list<array{id:int,username:string,email:string,activo:int,eliminado_en:string|null}> */
     public function usableAdminsForUpdate(int $adminRoleId): array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT u.id, u.username, u.email, u.activo, u.eliminado_en
              FROM usuarios u
              INNER JOIN usuario_roles ur ON ur.usuario_id = u.id
@@ -323,7 +329,7 @@ final class UserRepository
     /** @param callable(): mixed $operation */
     public function transactional(callable $operation): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $owns = !$pdo->inTransaction();
         if ($owns) {
             $pdo->beginTransaction();
@@ -342,7 +348,27 @@ final class UserRepository
         }
     }
 
+    public function existsUsernameForWrite(string $username, ?int $exceptUserId = null): bool
+    {
+        return $this->existsOnProvider($this->writeConnection, 'username', $username, $exceptUserId);
+    }
+
+    public function existsEmailForWrite(string $email, ?int $exceptUserId = null): bool
+    {
+        return $this->existsOnProvider($this->writeConnection, 'email', $email, $exceptUserId);
+    }
+
     private function exists(string $field, string $value, ?int $exceptUserId): bool
+    {
+        return $this->existsOnProvider($this->connection, $field, $value, $exceptUserId);
+    }
+
+    private function existsOnProvider(
+        ConnectionProvider|WriteConnectionProvider $provider,
+        string $field,
+        string $value,
+        ?int $exceptUserId
+    ): bool
     {
         if (!in_array($field, ['username', 'email'], true)) {
             throw new \InvalidArgumentException('Unsupported user uniqueness field.');
@@ -353,7 +379,7 @@ final class UserRepository
             $sql .= ' AND id <> :id';
             $parameters['id'] = $exceptUserId;
         }
-        $statement = $this->connection->pdo()->prepare($sql);
+        $statement = $provider->pdo()->prepare($sql);
         $statement->execute($parameters);
         return (int) $statement->fetchColumn() > 0;
     }

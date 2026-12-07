@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class CredentialTokenRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     /**
@@ -20,7 +26,7 @@ final class CredentialTokenRepository
      */
     public function transaction(callable $operation): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $started = !$pdo->inTransaction();
 
         if ($started) {
@@ -64,9 +70,24 @@ final class CredentialTokenRepository
         return $id === false ? null : (int) $id;
     }
 
+    public function credentialIdByUserForWrite(int $userId): ?int
+    {
+        $statement = $this->writeConnection->pdo()->prepare(
+            'SELECT c.id
+             FROM credenciales_usuario c
+             INNER JOIN usuarios u ON u.id = c.usuario_id
+             WHERE c.usuario_id = :usuario_id
+               AND u.activo = 1 AND u.eliminado_en IS NULL
+             LIMIT 1'
+        );
+        $statement->execute(['usuario_id' => $userId]);
+        $id = $statement->fetchColumn();
+        return $id === false ? null : (int) $id;
+    }
+
     public function revokeActiveTokens(int $credentialId): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE credencial_tokens
             SET activo = 0,
@@ -83,7 +104,7 @@ final class CredentialTokenRepository
 
     public function createToken(int $credentialId, string $tokenHash, string $tokenPrefix): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO credencial_tokens (
                 credencial_id,

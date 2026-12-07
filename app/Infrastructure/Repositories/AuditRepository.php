@@ -12,10 +12,13 @@ final class AuditRepository
     private ?bool $tableExists = null;
 
     public function __construct(
-        private readonly ConnectionProvider|WriteConnectionProvider $connection
-    )
-    {
+        private readonly ConnectionProvider|WriteConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
+
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
 
     /**
      * @param array<string, mixed>|null $metadata
@@ -89,7 +92,7 @@ final class AuditRepository
         ?array $metadata
     ): void {
 
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO auditoria_eventos (
                 actor_usuario_id,

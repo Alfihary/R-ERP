@@ -189,6 +189,9 @@ final class AdminUserController
             'roles' => is_array($body['roles'] ?? null) ? $body['roles'] : [],
             'activo' => ($body['activo'] ?? null) === '1',
         ];
+        if (is_array($body['scope_assignments'] ?? null)) {
+            $input['scope_assignments'] = $body['scope_assignments'];
+        }
         if ($withPassword) {
             $input['password'] = $body['password'] ?? '';
         }
