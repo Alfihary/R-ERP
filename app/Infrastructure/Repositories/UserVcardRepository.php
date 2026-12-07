@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class UserVcardRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     /**
@@ -37,7 +43,7 @@ final class UserVcardRepository
      */
     public function findByUser(int $userId, bool $lock = false): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = ($lock ? $this->writeConnection : $this->connection)->pdo()->prepare(
             'SELECT *
              FROM vcards_usuario
              WHERE usuario_id = :usuario_id
@@ -73,7 +79,7 @@ final class UserVcardRepository
 
     public function createBase(int $userId, string $slug): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO vcards_usuario (usuario_id, slug, publicada)
              VALUES (:usuario_id, :slug, 0)'
         );
@@ -82,7 +88,7 @@ final class UserVcardRepository
             'slug' => $slug,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**
@@ -90,7 +96,7 @@ final class UserVcardRepository
      */
     public function updateConfiguration(int $vcardId, array $data): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE vcards_usuario
              SET slug = :slug,
                  titulo_publico = :titulo_publico,
@@ -109,7 +115,7 @@ final class UserVcardRepository
 
     public function publish(int $vcardId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE vcards_usuario
              SET publicada = 1,
                  publicado_en = CURRENT_TIMESTAMP,
@@ -121,7 +127,7 @@ final class UserVcardRepository
 
     public function unpublish(int $vcardId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE vcards_usuario
              SET publicada = 0,
                  despublicado_en = CURRENT_TIMESTAMP
@@ -272,7 +278,7 @@ final class UserVcardRepository
      */
     public function transactional(callable $operation): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $ownsTransaction = !$pdo->inTransaction();
 
         if ($ownsTransaction) {

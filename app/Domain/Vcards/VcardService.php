@@ -80,7 +80,7 @@ final class VcardService
             );
 
             return $this->safePrivateVcard($vcard)
-                + ['privacidad' => $this->privacy->privacyForVcard((int) $vcard['id'])];
+                + ['privacidad' => $this->privacy->privacyForVcardWrite((int) $vcard['id'])];
         });
     }
 
@@ -89,7 +89,15 @@ final class VcardService
      */
     public function obtenerConfiguracionPrivada(int $usuarioId): array
     {
-        return $this->asegurarVcard($usuarioId);
+        $this->assertActiveUser($usuarioId);
+        $vcard = $this->vcards->findByUser($usuarioId, false);
+
+        if ($vcard === null) {
+            return $this->basePrivateVcard($usuarioId);
+        }
+
+        return $this->safePrivateVcard($vcard)
+            + ['privacidad' => $this->privacy->privacyForVcard((int) $vcard['id'])];
     }
 
     /**
@@ -98,17 +106,18 @@ final class VcardService
      */
     public function actualizarConfiguracion(int $usuarioId, array $input): array
     {
-        return $this->vcards->transactional(function () use (
+        $this->vcards->transactional(function () use (
             $usuarioId,
             $input
-        ): array {
+        ): void {
             $this->assertActiveUser($usuarioId);
             $vcard = $this->asegurarVcard($usuarioId);
             $data = $this->configurationInput($input, (int) $vcard['id']);
             $this->vcards->updateConfiguration((int) $vcard['id'], $data);
 
-            return $this->obtenerConfiguracionPrivada($usuarioId);
         });
+
+        return $this->obtenerConfiguracionPrivada($usuarioId);
     }
 
     /**
@@ -116,7 +125,7 @@ final class VcardService
      */
     public function publicar(int $usuarioId): array
     {
-        return $this->vcards->transactional(function () use ($usuarioId): array {
+        $this->vcards->transactional(function () use ($usuarioId): void {
             $vcard = $this->asegurarVcard($usuarioId);
             $slug = (string) ($vcard['slug'] ?? '');
 
@@ -130,8 +139,9 @@ final class VcardService
             $this->validarSlugDisponible($slug, (int) $vcard['id']);
             $this->vcards->publish((int) $vcard['id']);
 
-            return $this->obtenerConfiguracionPrivada($usuarioId);
         });
+
+        return $this->obtenerConfiguracionPrivada($usuarioId);
     }
 
     /**
@@ -139,12 +149,13 @@ final class VcardService
      */
     public function despublicar(int $usuarioId): array
     {
-        return $this->vcards->transactional(function () use ($usuarioId): array {
+        $this->vcards->transactional(function () use ($usuarioId): void {
             $vcard = $this->asegurarVcard($usuarioId);
             $this->vcards->unpublish((int) $vcard['id']);
 
-            return $this->obtenerConfiguracionPrivada($usuarioId);
         });
+
+        return $this->obtenerConfiguracionPrivada($usuarioId);
     }
 
     /**
@@ -464,6 +475,23 @@ final class VcardService
             'canal_contacto_preferido' => $vcard['canal_contacto_preferido'],
             'publicado_en' => $vcard['publicado_en'],
             'despublicado_en' => $vcard['despublicado_en'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function basePrivateVcard(int $usuarioId): array
+    {
+        return [
+            'id' => null,
+            'usuario_id' => $usuarioId,
+            'slug' => null,
+            'titulo_publico' => null,
+            'descripcion_publica' => null,
+            'publicada' => false,
+            'canal_contacto_preferido' => null,
+            'publicado_en' => null,
+            'despublicado_en' => null,
+            'privacidad' => $this->privacy->privacidadDefault(),
         ];
     }
 

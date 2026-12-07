@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class ProfileRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     /**
@@ -73,7 +79,7 @@ final class ProfileRepository
 
     public function createBaseProfile(int $userId): int
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO perfiles_usuario (usuario_id)
             VALUES (:usuario_id)
@@ -81,7 +87,7 @@ final class ProfileRepository
         );
         $statement->execute(['usuario_id' => $userId]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     /**
@@ -89,7 +95,7 @@ final class ProfileRepository
      */
     public function updateProfile(int $userId, array $data): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE perfiles_usuario
             SET primer_nombre = :primer_nombre,
@@ -117,7 +123,7 @@ final class ProfileRepository
 
     public function updatePasswordHash(int $userId, string $passwordHash): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE usuarios
             SET password_hash = :password_hash,
@@ -142,7 +148,7 @@ final class ProfileRepository
      */
     public function transactional(callable $operation): mixed
     {
-        $pdo = $this->connection->pdo();
+        $pdo = $this->writeConnection->pdo();
         $ownsTransaction = !$pdo->inTransaction();
 
         if ($ownsTransaction) {

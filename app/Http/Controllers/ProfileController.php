@@ -128,7 +128,7 @@ final class ProfileController
         $user = $this->user();
 
         try {
-            $vcard = $this->vcards->obtenerConfiguracionPrivada($user['user_id']);
+            $vcard = $this->vcards->asegurarVcard($user['user_id']);
             $this->vcardPrivacy->actualizarPrivacidad(
                 (int) $vcard['id'],
                 $this->vcardPrivacyInput($request)

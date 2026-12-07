@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class VcardPrivacyRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     /**
@@ -33,12 +39,30 @@ final class VcardPrivacyRepository
         return $privacy;
     }
 
+    /** @return array<string, bool> */
+    public function listByVcardWrite(int $vcardId): array
+    {
+        $statement = $this->writeConnection->pdo()->prepare(
+            'SELECT campo, visible
+             FROM vcard_privacidad
+             WHERE vcard_id = :vcard_id'
+        );
+        $statement->execute(['vcard_id' => $vcardId]);
+        $privacy = [];
+
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $privacy[(string) $row['campo']] = (int) $row['visible'] === 1;
+        }
+
+        return $privacy;
+    }
+
     /**
      * @param array<string, bool> $defaults
      */
     public function ensureDefaults(int $vcardId, array $defaults): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT IGNORE INTO vcard_privacidad (vcard_id, campo, visible)
              VALUES (:vcard_id, :campo, :visible)'
         );
@@ -57,7 +81,7 @@ final class VcardPrivacyRepository
      */
     public function upsertVisibility(int $vcardId, array $visibility): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'INSERT INTO vcard_privacidad (vcard_id, campo, visible)
              VALUES (:vcard_id, :campo, :visible)
              ON DUPLICATE KEY UPDATE

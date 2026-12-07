@@ -19,7 +19,11 @@ final class VcardProductService
      */
     public function listarPrivados(int $usuarioId): array
     {
-        $vcard = $this->ensureVcard($usuarioId);
+        $vcard = $this->vcards->obtenerConfiguracionPrivada($usuarioId);
+
+        if (!isset($vcard['id']) || (int) $vcard['id'] < 1) {
+            return [];
+        }
 
         return $this->safePrivateProducts(
             $this->products->privateLinkedProducts((int) $vcard['id'])

@@ -5,17 +5,23 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class VcardProductRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     public function pdo(): PDO
     {
-        return $this->connection->pdo();
+        return $this->writeConnection->pdo();
     }
 
     /**
@@ -23,7 +29,7 @@ final class VcardProductRepository
      */
     public function activeUser(int $userId): ?array
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             'SELECT id, username, email
              FROM usuarios
              WHERE id = :id
@@ -42,7 +48,7 @@ final class VcardProductRepository
      */
     public function vcardByUser(int $userId): ?array
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             'SELECT id, usuario_id, slug, publicada
              FROM vcards_usuario
              WHERE usuario_id = :usuario_id
@@ -56,7 +62,7 @@ final class VcardProductRepository
 
     public function productExists(string $productId): bool
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             'SELECT COUNT(*)
              FROM productos
              WHERE id_producto = :id_producto
@@ -69,7 +75,7 @@ final class VcardProductRepository
 
     public function activeProductExists(string $productId): bool
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             'SELECT COUNT(*)
              FROM productos
              WHERE id_producto = :id_producto
@@ -120,7 +126,7 @@ final class VcardProductRepository
             ORDER BY p.descripcion ASC, p.id_producto ASC
             SQL
             . ' LIMIT ' . $limit;
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             $sql
         );
         $statement->execute([
@@ -136,7 +142,7 @@ final class VcardProductRepository
      */
     public function privateLinkedProducts(int $vcardId): array
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             <<<'SQL'
             SELECT
                 vp.id_producto,
@@ -184,14 +190,14 @@ final class VcardProductRepository
      */
     public function syncProducts(int $vcardId, int $userId, array $products): void
     {
-        $this->pdo()->prepare(
+        $this->writeConnection->pdo()->prepare(
             'UPDATE vcard_productos
              SET activo = 0,
                  eliminado_en = CURRENT_TIMESTAMP
              WHERE vcard_id = :vcard_id'
         )->execute(['vcard_id' => $vcardId]);
 
-        $statement = $this->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO vcard_productos (
                 vcard_id,
@@ -243,7 +249,7 @@ final class VcardProductRepository
         ?string $publicText
     ): void {
         $nextOrder = $this->nextOrder($vcardId);
-        $statement = $this->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO vcard_productos (
                 vcard_id,
@@ -289,7 +295,7 @@ final class VcardProductRepository
         int $featured,
         ?string $publicText
     ): bool {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE vcard_productos
              SET activo = :activo,
                  destacado = :destacado,
@@ -311,7 +317,7 @@ final class VcardProductRepository
 
     public function removeProductLink(int $vcardId, string $productId): bool
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'UPDATE vcard_productos
              SET activo = 0,
                  eliminado_en = CURRENT_TIMESTAMP
@@ -329,7 +335,7 @@ final class VcardProductRepository
 
     private function nextOrder(int $vcardId): int
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             'SELECT COALESCE(MAX(orden), 0) + 10
              FROM vcard_productos
              WHERE vcard_id = :vcard_id'
@@ -344,7 +350,7 @@ final class VcardProductRepository
      */
     public function publicProductsBySlug(string $slug): array
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             <<<'SQL'
             SELECT
                 p.id_producto,
@@ -408,7 +414,7 @@ final class VcardProductRepository
      */
     public function publicProductMainPhotoBySlug(string $slug, string $productId): ?array
     {
-        $statement = $this->pdo()->prepare(
+        $statement = $this->connection->pdo()->prepare(
             <<<'SQL'
             SELECT
                 pd.id,

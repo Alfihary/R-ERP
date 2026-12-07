@@ -104,6 +104,14 @@ final class VcardPrivacyService
         return $stored + $this->privacidadDefault();
     }
 
+    /** @return array<string, bool> */
+    public function privacyForVcardWrite(int $vcardId): array
+    {
+        $stored = $this->privacy->listByVcardWrite($vcardId);
+
+        return $stored + $this->privacidadDefault();
+    }
+
     /**
      * @param array<string, mixed> $datos
      * @param array<string, bool> $privacidad

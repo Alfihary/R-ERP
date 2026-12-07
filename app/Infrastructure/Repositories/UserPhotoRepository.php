@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Infrastructure\Repositories;
 
 use App\Infrastructure\Database\ConnectionProvider;
+use App\Infrastructure\Database\WriteConnectionProvider;
 use PDO;
 
 final class UserPhotoRepository
 {
-    public function __construct(private readonly ConnectionProvider $connection)
-    {
+    private readonly ConnectionProvider|WriteConnectionProvider $writeConnection;
+
+    public function __construct(
+        private readonly ConnectionProvider $connection,
+        ?WriteConnectionProvider $writeConnection = null
+    ) {
+        $this->writeConnection = $writeConnection ?? $connection;
     }
 
     /**
@@ -18,7 +24,7 @@ final class UserPhotoRepository
      */
     public function activePhoto(int $userId, bool $lock = false): ?array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = ($lock ? $this->writeConnection : $this->connection)->pdo()->prepare(
             <<<'SQL'
             SELECT
                 id,
@@ -56,7 +62,7 @@ final class UserPhotoRepository
 
     public function deactivateActivePhotos(int $userId, ?int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE usuarios_fotos
             SET activa = 0,
@@ -90,7 +96,7 @@ final class UserPhotoRepository
         array $metadata,
         ?int $actorId
     ): int {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             INSERT INTO usuarios_fotos (
                 usuario_id,
@@ -138,12 +144,12 @@ final class UserPhotoRepository
             'creado_por' => $actorId,
         ]);
 
-        return (int) $this->connection->pdo()->lastInsertId();
+        return (int) $this->writeConnection->pdo()->lastInsertId();
     }
 
     public function markActivePhotoDeleted(int $userId, ?int $actorId): void
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->writeConnection->pdo()->prepare(
             <<<'SQL'
             UPDATE usuarios_fotos
             SET activa = 0,

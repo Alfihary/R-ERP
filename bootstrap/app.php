@@ -226,23 +226,23 @@ $credentialVerification = new CredentialVerificationService(
 $productRepository = new ProductRepository($connection);
 $productDocuments = new ProductDocumentRepository($connection);
 $profiles = new ProfileService(
-    new ProfileRepository($connection),
-    new UserPhotoRepository($connection)
+    new ProfileRepository($connection, $writeConnectionProvider),
+    new UserPhotoRepository($connection, $writeConnectionProvider)
 );
 $userPhotoStorage = new UserPhotoStorage(
     (string) $config->get('paths.STORAGE_PATH', STORAGE_PATH)
 );
-$vcardPrivacyRepository = new VcardPrivacyRepository($connection);
+$vcardPrivacyRepository = new VcardPrivacyRepository($connection, $writeConnectionProvider);
 $vcardPrivacy = new VcardPrivacyService($vcardPrivacyRepository);
 $vcards = new VcardService(
-    new UserVcardRepository($connection),
+    new UserVcardRepository($connection, $writeConnectionProvider),
     $vcardPrivacyRepository,
     $vcardPrivacy
 );
 $vcardVcf = new VcardVcfService();
 $vcardQr = new VcardQrService();
 $vcardProducts = new VcardProductService(
-    new VcardProductRepository($connection),
+    new VcardProductRepository($connection, $writeConnectionProvider),
     $vcards
 );
 $productPrices = new ProductPriceService(

@@ -32,6 +32,10 @@ return [
         'user' => trim((string) Env::get('APP_DB_WRITE_USER', '')),
         'password' => Env::get('APP_DB_WRITE_PASSWORD', ''),
     ],
+    'migration' => [
+        'user' => trim((string) Env::get('APP_DB_MIGRATION_USER', '')),
+        'password' => Env::get('APP_DB_MIGRATION_PASSWORD', ''),
+    ],
 
     // Legacy consumers remain on the existing flat configuration during RW-1.
     'host' => $common['host'],

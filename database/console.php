@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Infrastructure\Database\Connection;
 use App\Infrastructure\Database\DatabaseTest;
 use App\Infrastructure\Database\Migration;
+use App\Infrastructure\Database\MigrationConnectionProvider;
 use App\Infrastructure\Database\MigrationRunner;
 use App\Infrastructure\Database\Seed;
 
@@ -118,7 +118,39 @@ try {
         throw new RuntimeException('DB-CORE-0 requires utf8mb4 and utf8mb4_unicode_ci.');
     }
 
-    $pdo = Connection::create($databaseConfig);
+    $migrationProvider = new MigrationConnectionProvider($databaseConfig);
+    $pdo = $migrationProvider->pdo();
+
+    $currentUser = (string) $pdo->query('SELECT CURRENT_USER()')->fetchColumn();
+    $configuredMigrationUser = $migrationProvider->configuredUser();
+    $configuredUserName = strtolower((string) preg_replace('/@.*$/', '', $configuredMigrationUser));
+    $currentUserName = strtolower((string) preg_replace('/@.*$/', '', $currentUser));
+
+    if ($configuredUserName === ''
+        || $configuredUserName === 'consulta'
+        || $configuredUserName === 'r_erp_tickets_write'
+        || $currentUserName !== $configuredUserName
+        || !str_ends_with(strtolower($currentUser), '@localhost')
+    ) {
+        throw new RuntimeException('Migration tooling requires the configured local migration identity.');
+    }
+
+    $grants = array_map(
+        static fn (array $row): string => (string) ($row[0] ?? ''),
+        $pdo->query('SHOW GRANTS')->fetchAll(PDO::FETCH_NUM)
+    );
+    $grantText = strtoupper(implode("\n", $grants));
+    $requiredPrivileges = ['SELECT', 'CREATE', 'ALTER', 'INDEX', 'REFERENCES', 'INSERT'];
+    foreach ($requiredPrivileges as $privilege) {
+        if (!preg_match('/\\b' . preg_quote($privilege, '/') . '\\b/', $grantText)) {
+            throw new RuntimeException('Migration identity lacks a required schema privilege.');
+        }
+    }
+    foreach (['ALL PRIVILEGES', 'GRANT OPTION', 'DROP', 'DELETE', 'UPDATE'] as $forbidden) {
+        if (str_contains($grantText, $forbidden)) {
+            throw new RuntimeException('Migration identity has a forbidden privilege.');
+        }
+    }
     $migration = require BASE_PATH
         . '/database/migrations/db_core_0_001_create_core_identity_tables.php';
     $seed = require BASE_PATH . '/database/seeds/db_core_0_seed_admin_role.php';
