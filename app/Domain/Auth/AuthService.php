@@ -53,6 +53,7 @@ final class AuthService
             'user_id' => (int) $user['id'],
             'username' => (string) $user['username'],
             'email' => (string) $user['email'],
+            'security_stamp' => (string) $user['actualizado_en'],
         ]);
 
         $this->audit?->record('auth.login.exitoso', (int) $user['id'], [
@@ -85,11 +86,42 @@ final class AuthService
             return null;
         }
 
+        $current = $this->users->findSessionSecurityStamp($user['user_id']);
+        if ($current === null
+            || (int) $current['activo'] !== 1
+            || $current['eliminado_en'] !== null
+            || !isset($user['security_stamp'])
+            || (string) $user['security_stamp'] !== (string) $current['actualizado_en']
+        ) {
+            $this->session->invalidate();
+            return null;
+        }
+
         return [
             'user_id' => $user['user_id'],
-            'username' => $user['username'],
-            'email' => $user['email'],
+            'username' => (string) $current['username'],
+            'email' => (string) $current['email'],
         ];
+    }
+
+    public function refreshCurrentSessionSecurityStamp(int $userId): void
+    {
+        $user = $this->users->findSessionSecurityStamp($userId);
+        if ($user === null || (int) $user['activo'] !== 1 || $user['eliminado_en'] !== null) {
+            $this->session->invalidate();
+            return;
+        }
+        $current = $this->session->get(self::SESSION_KEY);
+        if (!is_array($current) || (int) ($current['user_id'] ?? 0) !== $userId) {
+            return;
+        }
+        $this->session->regenerate();
+        $this->session->put(self::SESSION_KEY, [
+            'user_id' => $userId,
+            'username' => (string) $user['username'],
+            'email' => (string) $user['email'],
+            'security_stamp' => (string) $user['actualizado_en'],
+        ]);
     }
 
     public function logout(): void

@@ -25,7 +25,8 @@ final class UserRepository
     {
         $statement = $this->connection->pdo()->prepare(
             <<<'SQL'
-            SELECT id, username, email, password_hash, activo, eliminado_en
+            SELECT id, username, email, password_hash, activo, eliminado_en,
+                   actualizado_en
             FROM usuarios
             WHERE username = :username OR email = :email
             LIMIT 1
@@ -217,7 +218,7 @@ final class UserRepository
             <<<'SQL'
             UPDATE usuarios
             SET password_hash = :password_hash,
-                actualizado_en = CURRENT_TIMESTAMP,
+                actualizado_en = actualizado_en,
                 actualizado_por = :actualizado_por
             WHERE id = :id
             SQL
@@ -227,6 +228,17 @@ final class UserRepository
             'password_hash' => $passwordHash,
             'actualizado_por' => $userId,
         ]);
+    }
+
+    public function findSessionSecurityStamp(int $userId): ?array
+    {
+        $statement = $this->connection->pdo()->prepare(
+            'SELECT id, username, email, activo, eliminado_en, actualizado_en
+             FROM usuarios WHERE id = :id LIMIT 1'
+        );
+        $statement->execute(['id' => $userId]);
+        $user = $statement->fetch();
+        return $user === false ? null : $user;
     }
 
     /** @return array<string, mixed>|null */
@@ -279,7 +291,11 @@ final class UserRepository
     public function setActive(int $userId, bool $active, int $actorId): void
     {
         $statement = $this->writeConnection->pdo()->prepare(
-            'UPDATE usuarios SET activo = :activo, actualizado_por = :actor_id
+            'UPDATE usuarios SET activo = :activo,
+                    actualizado_en = CASE WHEN actualizado_en >= CURRENT_TIMESTAMP
+                        THEN DATE_ADD(actualizado_en, INTERVAL 1 SECOND)
+                        ELSE CURRENT_TIMESTAMP END,
+                    actualizado_por = :actor_id
              WHERE id = :id AND eliminado_en IS NULL'
         );
         $statement->execute([
@@ -292,7 +308,11 @@ final class UserRepository
     public function softDelete(int $userId, int $actorId): void
     {
         $statement = $this->writeConnection->pdo()->prepare(
-            'UPDATE usuarios SET activo = 0, eliminado_en = CURRENT_TIMESTAMP,
+            'UPDATE usuarios SET activo = 0,
+                    actualizado_en = CASE WHEN actualizado_en >= CURRENT_TIMESTAMP
+                        THEN DATE_ADD(actualizado_en, INTERVAL 1 SECOND)
+                        ELSE CURRENT_TIMESTAMP END,
+                    eliminado_en = CURRENT_TIMESTAMP,
                     eliminado_por = :actor_deleted, actualizado_por = :actor_updated
              WHERE id = :id AND eliminado_en IS NULL'
         );
@@ -306,7 +326,11 @@ final class UserRepository
     public function updateAdminPassword(int $userId, string $hash, int $actorId): void
     {
         $statement = $this->writeConnection->pdo()->prepare(
-            'UPDATE usuarios SET password_hash = :hash, actualizado_por = :actor_id
+            'UPDATE usuarios SET password_hash = :hash,
+                    actualizado_en = CASE WHEN actualizado_en >= CURRENT_TIMESTAMP
+                        THEN DATE_ADD(actualizado_en, INTERVAL 1 SECOND)
+                        ELSE CURRENT_TIMESTAMP END,
+                    actualizado_por = :actor_id
              WHERE id = :id AND eliminado_en IS NULL'
         );
         $statement->execute(['id' => $userId, 'hash' => $hash, 'actor_id' => $actorId]);

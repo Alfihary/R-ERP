@@ -228,7 +228,10 @@ $productRepository = new ProductRepository($connection);
 $productDocuments = new ProductDocumentRepository($connection);
 $profiles = new ProfileService(
     new ProfileRepository($connection, $writeConnectionProvider),
-    new UserPhotoRepository($connection, $writeConnectionProvider)
+    new UserPhotoRepository($connection, $writeConnectionProvider),
+    $credentialTokenRepository,
+    $audit,
+    $auth
 );
 $userPhotoStorage = new UserPhotoStorage(
     (string) $config->get('paths.STORAGE_PATH', STORAGE_PATH)

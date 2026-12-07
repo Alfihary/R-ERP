@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Profile;
 
+use App\Domain\Audit\AuditRecorderInterface;
+use App\Domain\Auth\AuthService;
+use App\Infrastructure\Repositories\CredentialTokenRepository;
 use App\Infrastructure\Repositories\ProfileRepository;
 use App\Infrastructure\Repositories\UserPhotoRepository;
 
@@ -70,7 +73,10 @@ final class ProfileService
 
     public function __construct(
         private readonly ProfileRepository $profiles,
-        private readonly UserPhotoRepository $photos
+        private readonly UserPhotoRepository $photos,
+        private readonly ?CredentialTokenRepository $tokens = null,
+        private readonly ?AuditRecorderInterface $audit = null,
+        private readonly ?AuthService $auth = null
     )
     {
     }
@@ -167,9 +173,10 @@ final class ProfileService
                 $errors['password_confirmacion'] =
                     'La confirmación no coincide.';
             }
-            if (strlen($new) < 8) {
+            $length = function_exists('mb_strlen') ? mb_strlen($new, 'UTF-8') : strlen($new);
+            if ($length < 12 || $length > 255) {
                 $errors['password_nueva'] =
-                    'La nueva contraseña debe tener al menos 8 caracteres.';
+                    'La nueva contraseña debe tener entre 12 y 255 caracteres.';
             }
             if (
                 $errors === []
@@ -187,7 +194,19 @@ final class ProfileService
                 $usuarioId,
                 password_hash($new, PASSWORD_DEFAULT)
             );
+            if ($this->tokens !== null) {
+                $credentialId = $this->tokens->credentialIdByUserForWrite($usuarioId);
+                if ($credentialId !== null) {
+                    $this->tokens->revokeActiveTokens($credentialId);
+                }
+            }
+            $this->audit?->recordRequired('usuario.password_cambiada', $usuarioId, [
+                'entidad' => 'usuarios',
+                'entidad_id' => (string) $usuarioId,
+                'resultado' => 'ok',
+            ]);
         });
+        $this->auth?->refreshCurrentSessionSecurityStamp($usuarioId);
     }
 
     /**

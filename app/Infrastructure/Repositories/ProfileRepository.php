@@ -127,7 +127,9 @@ final class ProfileRepository
             <<<'SQL'
             UPDATE usuarios
             SET password_hash = :password_hash,
-                actualizado_en = CURRENT_TIMESTAMP,
+                actualizado_en = CASE WHEN actualizado_en >= CURRENT_TIMESTAMP
+                    THEN DATE_ADD(actualizado_en, INTERVAL 1 SECOND)
+                    ELSE CURRENT_TIMESTAMP END,
                 actualizado_por = :actualizado_por
             WHERE id = :id
               AND activo = 1
