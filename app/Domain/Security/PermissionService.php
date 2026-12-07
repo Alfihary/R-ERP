@@ -24,6 +24,24 @@ final class PermissionService
         );
     }
 
+    /**
+     * @return list<array{
+     *     code: string,
+     *     module: string,
+     *     name: string,
+     *     description: string|null,
+     *     granting_roles: list<array{id: int, code: string, name: string}>
+     * }>
+     */
+    public function effectivePermissionsForUser(int $userId): array
+    {
+        if ($userId < 1) {
+            return [];
+        }
+
+        return $this->permissions->effectivePermissionsForUser($userId);
+    }
+
     public static function normalizeCode(string $permissionCode): string
     {
         $permissionCode = strtolower(trim($permissionCode));

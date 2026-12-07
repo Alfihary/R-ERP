@@ -113,6 +113,80 @@ final class ScopeRepository implements ScopeRepositoryInterface
         return $warehouses;
     }
 
+    /**
+     * Administrative read model. It intentionally excludes deleted
+     * assignments but does not require the user itself to be active, so an
+     * inactive account can still be inspected before lifecycle cleanup.
+     *
+     * @return list<array{
+     *     id: int,
+     *     code: string,
+     *     name: string,
+     *     warehouses: list<array{id: int, code: string, name: string}>
+     * }>
+     */
+    public function groupedScopeForAdmin(int $userId): array
+    {
+        $statement = $this->connection->pdo()->prepare(
+            <<<'SQL'
+            SELECT
+                e.id AS empresa_id,
+                e.codigo AS empresa_codigo,
+                e.nombre AS empresa_nombre,
+                a.id AS almacen_id,
+                a.codigo AS almacen_codigo,
+                a.nombre AS almacen_nombre
+            FROM usuario_empresas ue
+            INNER JOIN empresas e
+                ON e.id = ue.empresa_id
+               AND e.activo = 1
+               AND e.eliminado_en IS NULL
+            LEFT JOIN usuario_almacenes ua
+                ON ua.usuario_id = ue.usuario_id
+               AND ua.empresa_id = ue.empresa_id
+               AND ua.activo = 1
+               AND ua.eliminado_en IS NULL
+            LEFT JOIN almacenes a
+                ON a.id = ua.almacen_id
+               AND a.empresa_id = ua.empresa_id
+               AND a.activo = 1
+               AND a.eliminado_en IS NULL
+            WHERE ue.usuario_id = :usuario_id
+              AND ue.activo = 1
+              AND ue.eliminado_en IS NULL
+            ORDER BY e.nombre, e.id, a.nombre, a.id
+            SQL
+        );
+        $statement->execute(['usuario_id' => $userId]);
+
+        $companies = [];
+        foreach ($statement->fetchAll() as $row) {
+            $companyId = (int) $row['empresa_id'];
+            $companies[$companyId] ??= [
+                'id' => $companyId,
+                'code' => (string) $row['empresa_codigo'],
+                'name' => (string) $row['empresa_nombre'],
+                'warehouses' => [],
+            ];
+            if ($row['almacen_id'] !== null) {
+                $warehouseId = (int) $row['almacen_id'];
+                $companies[$companyId]['warehouses'][$warehouseId] = [
+                    'id' => $warehouseId,
+                    'code' => (string) $row['almacen_codigo'],
+                    'name' => (string) $row['almacen_nombre'],
+                ];
+            }
+        }
+
+        return array_map(
+            static function (array $company): array {
+                $company['warehouses'] = array_values($company['warehouses']);
+                return $company;
+            },
+            array_values($companies)
+        );
+    }
+
     /** @return array{id:int}|null */
     public function activeCompany(int $companyId): ?array
     {

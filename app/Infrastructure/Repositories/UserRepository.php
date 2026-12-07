@@ -126,7 +126,7 @@ final class UserRepository
             'per_page' => $perPage,
             'filters' => [
                 'q' => (string) ($filters['q'] ?? ''),
-                'status' => (string) ($filters['status'] ?? 'active'),
+                'status' => (string) ($filters['status'] ?? 'all'),
                 'company_id' => (int) ($filters['company_id'] ?? 0),
                 'warehouse_id' => (int) ($filters['warehouse_id'] ?? 0),
                 'role_id' => (int) ($filters['role_id'] ?? 0),
@@ -160,7 +160,9 @@ final class UserRepository
     {
         $where = ['1=1'];
         $parameters = [];
-        $status = (string) ($filters['status'] ?? 'active');
+        // Normal administrative listing includes ACTIVE and INACTIVE users;
+        // DELETED remains an explicit filter only.
+        $status = (string) ($filters['status'] ?? 'all');
         if ($status === 'active') {
             $where[] = 'u.activo = 1 AND u.eliminado_en IS NULL';
         } elseif ($status === 'inactive') {

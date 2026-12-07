@@ -125,6 +125,22 @@ final class RoleRepository
         return $this->activeRolesForUserOn($this->connection, $userId);
     }
 
+    /** @return list<array{id:int,codigo:string,nombre:string}> */
+    public function activeRoleDetailsForUser(int $userId): array
+    {
+        $statement = $this->connection->pdo()->prepare(
+            'SELECT r.id, r.codigo, r.nombre
+             FROM usuario_roles ur
+             INNER JOIN roles r ON r.id = ur.rol_id
+             WHERE ur.usuario_id = :user_id
+               AND ur.activo = 1 AND ur.eliminado_en IS NULL
+               AND r.activo = 1 AND r.eliminado_en IS NULL
+             ORDER BY r.nombre, r.codigo, r.id'
+        );
+        $statement->execute(['user_id' => $userId]);
+        return $statement->fetchAll();
+    }
+
     /** @return array{id:int,codigo:string}|null */
     public function findStructural(string $code): ?array
     {

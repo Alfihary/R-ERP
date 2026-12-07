@@ -121,6 +121,108 @@ final class AuditQueryRepository
     }
 
     /**
+     * @param array<string, mixed> $filters
+     * @return array{
+     *     rows: list<array<string, mixed>>,
+     *     total: int,
+     *     page: int,
+     *     per_page: int,
+     *     pages: int,
+     *     filters: array<string, mixed>
+     * }
+     */
+    public function historyForUser(int $userId, array $filters = []): array
+    {
+        $normalized = $this->normalizeFilters($filters);
+        $where = ['a.entidad = :entidad', 'a.entidad_id = :entidad_id'];
+        $params = ['entidad' => 'usuarios', 'entidad_id' => (string) $userId];
+
+        if ($normalized['accion'] !== '') {
+            $where[] = 'a.accion = :accion';
+            $params['accion'] = $normalized['accion'];
+        }
+        if ($normalized['actor_usuario_id'] !== null) {
+            $where[] = 'a.actor_usuario_id = :actor_usuario_id';
+            $params['actor_usuario_id'] = $normalized['actor_usuario_id'];
+        }
+        if ($normalized['fecha_desde'] !== '') {
+            $where[] = 'a.creado_en >= :fecha_desde';
+            $params['fecha_desde'] = $normalized['fecha_desde'] . ' 00:00:00';
+        }
+        if ($normalized['fecha_hasta'] !== '') {
+            $where[] = 'a.creado_en <= :fecha_hasta';
+            $params['fecha_hasta'] = $normalized['fecha_hasta'] . ' 23:59:59';
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $totalStatement = $this->connection->pdo()->prepare(
+            "SELECT COUNT(*) FROM auditoria_eventos a WHERE {$whereSql}"
+        );
+        $this->bindParams($totalStatement, $params);
+        $totalStatement->execute();
+        $total = (int) $totalStatement->fetchColumn();
+        $offset = ($normalized['page'] - 1) * $normalized['per_page'];
+
+        $statement = $this->connection->pdo()->prepare(
+            <<<SQL
+            SELECT
+                a.id,
+                a.actor_usuario_id,
+                CASE
+                    WHEN a.actor_usuario_id IS NULL THEN 'Sistema'
+                    WHEN u.id IS NULL THEN 'Usuario eliminado'
+                    ELSE u.username
+                END AS actor_display,
+                a.accion,
+                a.entidad,
+                a.entidad_id,
+                a.resultado,
+                a.metadata_json,
+                a.creado_en
+            FROM auditoria_eventos a
+            LEFT JOIN usuarios u ON u.id = a.actor_usuario_id
+            WHERE {$whereSql}
+            ORDER BY a.creado_en DESC, a.id DESC
+            LIMIT :limit OFFSET :offset
+            SQL
+        );
+        $this->bindParams($statement, $params);
+        $statement->bindValue(':limit', $normalized['per_page'], PDO::PARAM_INT);
+        $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $statement->execute();
+
+        $rows = array_map(function (array $row): array {
+            $row['metadata_json'] = $this->sanitizeMetadataString($row['metadata_json'] ?? null);
+            $row['actor_id'] = $row['actor_usuario_id'] === null
+                ? null
+                : (int) $row['actor_usuario_id'];
+            unset($row['actor_usuario_id']);
+            return $row;
+        }, $statement->fetchAll(PDO::FETCH_ASSOC));
+
+        return [
+            'rows' => $rows,
+            'total' => $total,
+            'page' => $normalized['page'],
+            'per_page' => $normalized['per_page'],
+            'pages' => max(1, (int) ceil($total / $normalized['per_page'])),
+            'filters' => $normalized,
+        ];
+    }
+
+    /** @param array<string, mixed> $params */
+    private function bindParams(\PDOStatement $statement, array $params): void
+    {
+        foreach ($params as $name => $value) {
+            $statement->bindValue(
+                ':' . $name,
+                $value,
+                is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR
+            );
+        }
+    }
+
+    /**
      * @param array<string, mixed> $params
      */
     private function count(string $whereSql, array $params): int
