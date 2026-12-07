@@ -63,7 +63,15 @@ final class EffectiveScope
      */
     public function defaultCompany(): ?array
     {
-        return $this->companies[0] ?? null;
+        foreach ($this->companies as $company) {
+            foreach ($this->warehouses as $warehouse) {
+                if ($warehouse['company_id'] === $company['id']) {
+                    return $company;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -88,8 +96,7 @@ final class EffectiveScope
 
     public function hasScope(): bool
     {
-        return $this->defaultCompany() !== null
-            && $this->defaultWarehouse() !== null;
+        return $this->defaultWarehouse() !== null;
     }
 
     /**

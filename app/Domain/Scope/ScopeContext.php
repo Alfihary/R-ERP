@@ -50,7 +50,20 @@ final class ScopeContext
 
     public function requiresSelection(): bool
     {
-        return count($this->effectiveScope->warehouses()) > 1;
+        return $this->hasScope() && !$this->hasActiveContext();
+    }
+
+    /** @return list<array{id: int, company_id: int, code: string, name: string}> */
+    public function availableWarehousesForActiveCompany(): array
+    {
+        $company = $this->activeCompany();
+        if ($company === null) {
+            return [];
+        }
+        return array_values(array_filter(
+            $this->effectiveScope->warehouses(),
+            static fn (array $warehouse): bool => $warehouse['company_id'] === $company['id']
+        ));
     }
 
     /**
@@ -74,6 +87,8 @@ final class ScopeContext
         return [
             'companies' => $this->effectiveScope->companies(),
             'warehouses' => $this->effectiveScope->warehouses(),
+            'available_companies' => $this->effectiveScope->companies(),
+            'available_warehouses_for_active_company' => $this->availableWarehousesForActiveCompany(),
             'active_company' => $this->activeCompany(),
             'active_warehouse' => $this->activeWarehouse(),
             'has_scope' => $this->hasScope(),
