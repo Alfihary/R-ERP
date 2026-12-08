@@ -24,6 +24,8 @@ $credentialRunner = $read('database/credencial-hardening.php');
 $productRunner = $read('database/crud-productos.php');
 $productDbTest = $read('database/tests/crud_productos_1_test.php');
 $productFunctionalTest = $read('database/tests/crud_productos_1_functional_test.php');
+$productRepository = $read('app/Infrastructure/Repositories/ProductRepository.php');
+$credentialVerification = $read('app/Domain/Credentials/CredentialVerificationService.php');
 $inventoryRunner = $read('database/inventario-service.php');
 $inventoryTest = $read('database/tests/inventario_service_1_test.php');
 
@@ -34,10 +36,29 @@ $assert(str_contains($productDbTest, "r.codigo = :role_code"), 'ADMIN role relat
 $assert(str_contains($productDbTest, 'duplicateCodes'), 'Permission uniqueness assertion is missing.');
 $assert(str_contains($productDbTest, 'duplicateRelations'), 'Role-permission uniqueness assertion is missing.');
 
-$assert(str_contains($productRunner, 'new ProductRepository($writeConnection, $writeConnection)'), 'Functional Product repository is not write-connection isolated.');
+$assert(str_contains($productRepository, 'ConnectionProvider $connection'), 'Current ProductRepository read dependency is missing.');
+$assert(str_contains($productRepository, 'WriteConnectionProvider $writeConnection'), 'Current ProductRepository write dependency is missing.');
+$assert(str_contains($productRunner, 'new ProductRepository('), 'Functional Product repository construction is missing.');
+$assert(str_contains($productRunner, '$functionalReadConnection'), 'Functional Product read provider is missing.');
+$assert(str_contains($productRunner, "new ReflectionProperty(ConnectionProvider::class, 'pdo')"), 'Functional Product shared PDO bridge is missing.');
+$assert(str_contains($productRunner, '$pdoProperty->setValue($functionalReadConnection, $writePdo)'), 'Functional Product shared WRITE PDO injection is missing.');
+$assert(str_contains($productRunner, '$functionalReadConnection,') && str_contains($productRunner, '$writeConnection'), 'ProductRepository dependencies are not in current constructor order.');
 $assert(str_contains($productRunner, '$writePdo = $writeConnection->pdo()'), 'Functional Product test does not receive the write PDO.');
 $assert(str_contains($productRunner, '$functionalTest->run('), 'Functional Product test invocation is missing.');
 $assert(str_contains($productFunctionalTest, '$pdo->beginTransaction()'), 'Product functional fixture transaction is missing.');
+
+foreach ([
+    'p.usuario_id',
+    'p.primer_nombre',
+    'p.segundo_nombre',
+    'p.apellido_paterno',
+    'p.apellido_materno',
+    'p.puesto',
+    'p.ubicacion_publica',
+] as $column) {
+    $assert(str_contains($credentialVerification, $column), 'Credential profile SELECT column is missing: ' . $column);
+}
+$assert(str_contains($credentialVerification, 'LEFT JOIN perfiles_usuario p'), 'Credential profile join is missing.');
 
 $assert(str_contains($credentialRunner, '$exception->errorInfo'), 'Credential PDO errorInfo capture is missing.');
 $assert(str_contains($credentialRunner, "'driver_code'"), 'Credential driver code diagnostic is missing.');
@@ -107,4 +128,13 @@ echo json_encode([
     'database_guards' => true,
     'secret_redaction' => true,
     'app_runtime_sources_checked' => true,
+    'credential_profile_select_columns' => [
+        'usuario_id',
+        'primer_nombre',
+        'segundo_nombre',
+        'apellido_paterno',
+        'apellido_materno',
+        'puesto',
+        'ubicacion_publica',
+    ],
 ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;

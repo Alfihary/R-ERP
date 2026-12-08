@@ -105,11 +105,17 @@ try {
             return ['seed' => $seed->id(), 'result' => 'applied'];
         })(),
         'db:test' => $test->run($pdo, $expectedDatabase),
-        'functional:test' => (static function () use ($writeConnection, $functionalTest): array {
+        'functional:test' => (static function () use ($databaseConfig, $writeConnection, $functionalTest): array {
             $writePdo = $writeConnection->pdo();
-            $functionalRepository = new ProductRepository($writeConnection, $writeConnection);
+            $functionalReadConnection = new ConnectionProvider($databaseConfig);
+            $pdoProperty = new ReflectionProperty(ConnectionProvider::class, 'pdo');
+            $pdoProperty->setValue($functionalReadConnection, $writePdo);
+            $functionalRepository = new ProductRepository(
+                $functionalReadConnection,
+                $writeConnection
+            );
             $functionalAudit = new AuditService(
-                new AuditRepository($writeConnection, $writeConnection)
+                new AuditRepository($functionalReadConnection, $writeConnection)
             );
 
             return $functionalTest->run(
