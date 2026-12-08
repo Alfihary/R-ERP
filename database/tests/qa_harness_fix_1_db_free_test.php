@@ -46,6 +46,24 @@ $assert(str_contains($productRunner, '$functionalReadConnection,') && str_contai
 $assert(str_contains($productRunner, '$writePdo = $writeConnection->pdo()'), 'Functional Product test does not receive the write PDO.');
 $assert(str_contains($productRunner, '$functionalTest->run('), 'Functional Product test invocation is missing.');
 $assert(str_contains($productFunctionalTest, '$pdo->beginTransaction()'), 'Product functional fixture transaction is missing.');
+$assert(str_contains($productRunner, '$exception->errorInfo'), 'Product PDO errorInfo capture is missing.');
+$assert(str_contains($productRunner, 'qaProductSanitizeDatabaseError'), 'Product database error sanitization is missing.');
+$assert(str_contains($productRunner, "'repository_service_method'"), 'Product repository/service diagnostic field is missing.');
+foreach ([
+    'preconditions',
+    'fixture_begin',
+    'fixture_catalogs',
+    'service_create',
+    'service_update',
+    'price_flow',
+    'identifiers',
+    'assertions',
+    'rollback',
+    'complete',
+] as $stage) {
+    $assert(str_contains($productFunctionalTest, "'{$stage}'"), 'Product stage telemetry is missing: ' . $stage);
+}
+$assert(str_contains($productFunctionalTest, 'QA_PRODUCT_STAGE='), 'Product stage telemetry prefix is missing.');
 
 foreach ([
     'p.usuario_id',
@@ -117,6 +135,9 @@ foreach ($targetSources as $source) {
     $assert(!preg_match('/(?:APP_DB_PASSWORD|APP_DB_WRITE_PASSWORD)\s*=\s*[^\s,;]+/i', $source), 'A persisted database password was found.');
     $assert(!str_contains($source, '<QA_SECRET>'), 'A QA secret placeholder was persisted.');
 }
+
+$assert(!str_contains($productRunner, 'QA_SECRET'), 'Product runner contains a QA secret marker.');
+$assert(!str_contains($productRunner, 'secret123'), 'Product runner contains a test secret.');
 
 echo json_encode([
     'status' => 'PASS',

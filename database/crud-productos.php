@@ -130,15 +130,53 @@ try {
         JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
     ) . PHP_EOL;
 } catch (PDOException $exception) {
-    fwrite(
-        STDERR,
-        'CRUD-PRODUCTOS-1 database operation failed with SQLSTATE['
-        . $exception->getCode()
-        . '].'
-        . PHP_EOL
-    );
+    $info = $exception->errorInfo;
+    $message = qaProductSanitizeDatabaseError((string) ($info[2] ?? $exception->getMessage()));
+    fwrite(STDERR, json_encode([
+        'error' => 'CRUD-PRODUCTOS-1 database operation failed',
+        'sqlstate' => (string) ($info[0] ?? $exception->getCode()),
+        'driver_code' => (string) ($info[1] ?? ''),
+        'message' => $message,
+        'stage' => (string) ($GLOBALS['crud_productos_functional_stage'] ?? 'runner_bootstrap'),
+        'operation' => qaProductDatabaseOperation($message),
+        'table' => qaProductDatabaseTable($message),
+        'repository_service_method' => (string) ($GLOBALS['crud_productos_functional_method'] ?? 'unknown'),
+    ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL);
     exit(1);
 } catch (Throwable $exception) {
     fwrite(STDERR, $exception->getMessage() . PHP_EOL);
     exit(1);
+}
+
+function qaProductSanitizeDatabaseError(string $message): string
+{
+    $message = preg_replace('/(password|passwd)\s*[=:]\s*[^\s,;]+/i', '$1=[REDACTED]', $message) ?? $message;
+    $message = preg_replace('/mysql:\S+/i', 'mysql:[REDACTED]', $message) ?? $message;
+    $message = preg_replace('/\b(?:APP_DB_)?(?:READ_)?(?:WRITE_)?PASSWORD\b\s*[=:]\s*[^\s,;]+/i', '[REDACTED]', $message) ?? $message;
+
+    return trim($message);
+}
+
+function qaProductDatabaseOperation(string $message): string
+{
+    if (preg_match('/\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)\b/i', $message, $matches) === 1) {
+        return strtoupper($matches[1]);
+    }
+
+    return 'unknown';
+}
+
+function qaProductDatabaseTable(string $message): string
+{
+    foreach ([
+        '/table\s+[\'`]?([A-Za-z0-9_]+)[\'`]?/i',
+        '/for table\s+[\'`]?([A-Za-z0-9_]+)[\'`]?/i',
+        '/into\s+[\'`]?([A-Za-z0-9_]+)[\'`]?/i',
+    ] as $pattern) {
+        if (preg_match($pattern, $message, $matches) === 1) {
+            return $matches[1];
+        }
+    }
+
+    return 'unknown';
 }

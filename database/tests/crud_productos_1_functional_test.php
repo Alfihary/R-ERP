@@ -12,6 +12,7 @@ final class CrudProductos1FunctionalTest
 {
     public function run(PDO $pdo, ProductService $products): array
     {
+        $this->stage('preconditions', 'CrudProductos1FunctionalTest::run');
         if ($pdo->inTransaction()) {
             throw new \RuntimeException(
                 'CRUD-PRODUCTOS-1 functional test requires a clean transaction.'
@@ -58,9 +59,11 @@ final class CrudProductos1FunctionalTest
             );
         }
 
+        $this->stage('fixture_begin', 'CrudProductos1FunctionalTest::run');
         $pdo->beginTransaction();
 
         try {
+            $this->stage('fixture_catalogs', 'CrudProductos1FunctionalTest::insertCatalog');
             $lineId = $this->insertCatalog(
                 $pdo,
                 'lineas_producto',
@@ -104,6 +107,7 @@ final class CrudProductos1FunctionalTest
                 'codigos_barras' => "750000000001\n750000000002",
             ];
 
+            $this->stage('service_create', 'ProductService::create');
             try {
                 $createdId = $products->create($base, $actorId);
             } catch (ProductValidationException $exception) {
@@ -356,6 +360,7 @@ final class CrudProductos1FunctionalTest
                 $expectedFailures[] = $label;
             }
 
+            $this->stage('price_flow', 'ProductService::create');
             $serviceId = $products->create(array_replace($base, [
                 'id_producto' => 'QASERVICE',
                 'descripcion' => 'Servicio QA',
@@ -425,6 +430,7 @@ final class CrudProductos1FunctionalTest
                 );
             }
 
+            $this->stage('identifiers', 'ProductService::update');
             $this->expectValidation(
                 static fn () => $products->update(
                     $createdId,
@@ -473,6 +479,7 @@ final class CrudProductos1FunctionalTest
             );
             $expectedFailures[] = 'product_to_service_with_controls';
 
+            $this->stage('service_update', 'ProductService::update');
             $products->update(
                 $createdId,
                 array_replace(
@@ -617,6 +624,8 @@ final class CrudProductos1FunctionalTest
                 }
             }
 
+            $this->stage('assertions', 'CrudProductos1FunctionalTest::run');
+            $this->stage('rollback', 'PDO::rollBack');
             $pdo->rollBack();
 
             if ($this->counts($pdo) !== $before) {
@@ -624,6 +633,8 @@ final class CrudProductos1FunctionalTest
                     'CRUD-PRODUCTOS-1 functional data was not rolled back.'
                 );
             }
+
+            $this->stage('complete', 'CrudProductos1FunctionalTest::run');
 
             return [
                 'normalized_id' => $createdId,
@@ -647,10 +658,18 @@ final class CrudProductos1FunctionalTest
             ];
         } catch (\Throwable $exception) {
             if ($pdo->inTransaction()) {
+                $this->stage('rollback', 'PDO::rollBack');
                 $pdo->rollBack();
             }
             throw $exception;
         }
+    }
+
+    private function stage(string $stage, string $method): void
+    {
+        $GLOBALS['crud_productos_functional_stage'] = $stage;
+        $GLOBALS['crud_productos_functional_method'] = $method;
+        fwrite(STDERR, 'QA_PRODUCT_STAGE=' . $stage . PHP_EOL);
     }
 
     /**
