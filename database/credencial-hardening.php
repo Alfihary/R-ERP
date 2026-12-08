@@ -68,15 +68,57 @@ try {
         JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
     ) . PHP_EOL;
 } catch (PDOException $exception) {
-    fwrite(
-        STDERR,
-        'CREDENCIAL-HARDENING-1 database operation failed with SQLSTATE['
-        . $exception->getCode()
-        . '].'
-        . PHP_EOL
-    );
+    $info = $exception->errorInfo;
+    $sqlState = (string) ($info[0] ?? $exception->getCode());
+    $driverCode = (string) ($info[1] ?? '');
+    $message = qaSanitizeDatabaseError((string) ($info[2] ?? $exception->getMessage()));
+    $operation = qaDatabaseOperation($message);
+    $table = qaDatabaseTable($message);
+
+    fwrite(STDERR, json_encode([
+        'error' => 'CREDENCIAL-HARDENING-1 database operation failed',
+        'sqlstate' => $sqlState,
+        'driver_code' => $driverCode,
+        'message' => $message,
+        'stage' => 'database_test_run',
+        'operation' => $operation,
+        'table' => $table,
+    ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL);
     exit(1);
 } catch (Throwable $exception) {
     fwrite(STDERR, $exception->getMessage() . PHP_EOL);
     exit(1);
+}
+
+function qaSanitizeDatabaseError(string $message): string
+{
+    $message = preg_replace('/(password|passwd)\s*[=:]\s*[^\s,;]+/i', '$1=[REDACTED]', $message) ?? $message;
+    $message = preg_replace('/mysql:\S+/i', 'mysql:[REDACTED]', $message) ?? $message;
+    $message = preg_replace('/\b(?:APP_DB_)?(?:READ_)?(?:WRITE_)?PASSWORD\b\s*[=:]\s*[^\s,;]+/i', '[REDACTED]', $message) ?? $message;
+
+    return trim($message);
+}
+
+function qaDatabaseOperation(string $message): string
+{
+    if (preg_match('/\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)\b/i', $message, $matches) === 1) {
+        return strtoupper($matches[1]);
+    }
+
+    return 'unknown';
+}
+
+function qaDatabaseTable(string $message): string
+{
+    foreach ([
+        '/table\s+[\'`]?([A-Za-z0-9_]+)[\'`]?/i',
+        '/for table\s+[\'`]?([A-Za-z0-9_]+)[\'`]?/i',
+        '/into\s+[\'`]?([A-Za-z0-9_]+)[\'`]?/i',
+    ] as $pattern) {
+        if (preg_match($pattern, $message, $matches) === 1) {
+            return $matches[1];
+        }
+    }
+
+    return 'unknown';
 }

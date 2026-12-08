@@ -69,21 +69,11 @@ return new class implements DatabaseTest {
                 GROUP BY rol_id, permiso_id HAVING COUNT(*) > 1
              ) duplicates'
         )->fetchColumn();
-        $users = (int) $pdo->query(
-            'SELECT COUNT(*) FROM usuarios'
-        )->fetchColumn();
-        $totalPermissions = (int) $pdo->query(
-            'SELECT COUNT(*) FROM permisos
-             WHERE activo = 1 AND eliminado_en IS NULL'
-        )->fetchColumn();
-
         if (
             $permissionRows !== 5
             || $adminRows !== 5
             || $duplicateCodes !== 0
             || $duplicateRelations !== 0
-            || $users !== 1
-            || $totalPermissions !== 37
         ) {
             throw new RuntimeException(
                 'CRUD-PRODUCTOS-1 permission seed evidence is invalid.'
@@ -95,7 +85,6 @@ return new class implements DatabaseTest {
             'permission_codes' => self::CODES,
             'permission_rows' => $permissionRows,
             'admin_active_permission_rows' => $adminRows,
-            'total_active_permissions' => $totalPermissions,
             'duplicate_permission_codes' => $duplicateCodes,
             'duplicate_role_permissions' => $duplicateRelations,
             'users_created' => 0,

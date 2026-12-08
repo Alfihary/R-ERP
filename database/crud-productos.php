@@ -105,10 +105,18 @@ try {
             return ['seed' => $seed->id(), 'result' => 'applied'];
         })(),
         'db:test' => $test->run($pdo, $expectedDatabase),
-        'functional:test' => $functionalTest->run(
-            $pdo,
-            new ProductService($productRepository, $audit)
-        ),
+        'functional:test' => (static function () use ($writeConnection, $functionalTest): array {
+            $writePdo = $writeConnection->pdo();
+            $functionalRepository = new ProductRepository($writeConnection, $writeConnection);
+            $functionalAudit = new AuditService(
+                new AuditRepository($writeConnection, $writeConnection)
+            );
+
+            return $functionalTest->run(
+                $writePdo,
+                new ProductService($functionalRepository, $functionalAudit)
+            );
+        })(),
     };
 
     echo json_encode(

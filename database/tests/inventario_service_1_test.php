@@ -22,11 +22,13 @@ return new class implements DatabaseTest {
             );
         }
 
+        $this->stage('pre_cleanup');
         $this->cleanup($pdo);
         $before = $this->counts($pdo);
         $ids = $this->requiredIds($pdo);
         $service = $this->service();
 
+        $this->stage('fixture_setup');
         $this->createProducts($pdo, $ids);
 
         try {
@@ -36,6 +38,7 @@ return new class implements DatabaseTest {
             $multipart = $this->multipartRollbackCase($pdo, $service, $ids);
             $precision = $this->precisionCases($pdo, $service, $ids);
             $history = $this->historyCase($pdo, $service, $ids);
+            $this->stage('assertions');
             $structural = $this->structuralEvidence($pdo);
 
             if ($this->draftCount($pdo) !== 0) {
@@ -44,6 +47,7 @@ return new class implements DatabaseTest {
                 );
             }
         } finally {
+            $this->stage('cleanup_final');
             $this->cleanup($pdo);
         }
 
@@ -54,6 +58,8 @@ return new class implements DatabaseTest {
                 'INVENTARIO-SERVICE-1 left persistent QA data.'
             );
         }
+
+        $this->stage('complete');
 
         return [
             'database' => $database,
@@ -94,6 +100,28 @@ return new class implements DatabaseTest {
         return new InventoryService(
             new InventoryRepository(new WriteConnectionProvider($databaseConfig))
         );
+    }
+
+    private function stage(string $stage): void
+    {
+        fwrite(STDERR, 'QA_STAGE=' . $stage . PHP_EOL);
+    }
+
+    /**
+     * This wrapper marks the lock-capable production operation without
+     * changing InventoryService or its locking behavior.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function applyMovement(InventoryService $service, array $input): array
+    {
+        $this->stage('movement_entry');
+        $this->stage('locking_stock');
+        $result = $service->aplicarMovimiento($input);
+        $this->stage('movement_exit');
+
+        return $result;
     }
 
     /**
@@ -232,23 +260,23 @@ return new class implements DatabaseTest {
         InventoryService $service,
         array $ids
     ): array {
-        $entry = $service->aplicarMovimiento($this->input($ids, [
+        $entry = $this->applyMovement($service, $this->input($ids, [
             ['QAISPROD1', '10.000000'],
         ], 'ENTRADA_AJUSTE', 'QAIS-POS-1'));
-        $secondEntry = $service->aplicarMovimiento($this->input($ids, [
+        $secondEntry = $this->applyMovement($service, $this->input($ids, [
             ['QAISPROD1', '2.500000'],
         ], 'ENTRADA_AJUSTE', 'QAIS-POS-2'));
-        $exit = $service->aplicarMovimiento($this->input($ids, [
+        $exit = $this->applyMovement($service, $this->input($ids, [
             ['QAISPROD1', '4.250000'],
         ], 'SALIDA_AJUSTE', 'QAIS-POS-3'));
-        $minimum = $service->aplicarMovimiento($this->input($ids, [
+        $minimum = $this->applyMovement($service, $this->input($ids, [
             ['QAISPROD1', '0.000001'],
         ], 'ENTRADA_AJUSTE', 'QAIS-POS-4'));
-        $multiple = $service->aplicarMovimiento($this->input($ids, [
+        $multiple = $this->applyMovement($service, $this->input($ids, [
             ['QAISPROD2', '1.000000'],
             ['QAISPROD3', '2.000000'],
         ], 'ENTRADA_AJUSTE', 'QAIS-POS-5'));
-        $kit = $service->aplicarMovimiento($this->input($ids, [
+        $kit = $this->applyMovement($service, $this->input($ids, [
             ['QAISKIT1', '3.000000'],
         ], 'ENTRADA_AJUSTE', 'QAIS-POS-6'));
 
@@ -295,58 +323,58 @@ return new class implements DatabaseTest {
         );
 
         $cases = [
-            'empresa_inexistente' => fn () => $service->aplicarMovimiento(
+            'empresa_inexistente' => fn () => $this->applyMovement($service,
                 $this->input(array_replace($ids, ['empresa_id' => 999999999]), [
                     ['QAISPROD1', '1.000000'],
                 ], 'ENTRADA_AJUSTE', 'QAIS-NEG-EMP')
             ),
-            'almacen_inexistente' => fn () => $service->aplicarMovimiento(
+            'almacen_inexistente' => fn () => $this->applyMovement($service,
                 $this->input(array_replace($ids, ['almacen_id' => 999999999]), [
                     ['QAISPROD1', '1.000000'],
                 ], 'ENTRADA_AJUSTE', 'QAIS-NEG-WH')
             ),
-            'almacen_otra_empresa' => fn () => $service->aplicarMovimiento(
+            'almacen_otra_empresa' => fn () => $this->applyMovement($service,
                 $this->input(array_replace($ids, ['empresa_id' => 999999999]), [
                     ['QAISPROD1', '1.000000'],
                 ], 'ENTRADA_AJUSTE', 'QAIS-NEG-SCOPE')
             ),
-            'concepto_inexistente' => fn () => $service->aplicarMovimiento(
+            'concepto_inexistente' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISPROD1', '1.000000']], 'NO_EXISTE', 'QAIS-NEG-CON')
             ),
-            'concepto_inactivo' => fn () => $service->aplicarMovimiento(
+            'concepto_inactivo' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISPROD1', '1.000000']], 'SALIDA_AJUSTE', 'QAIS-NEG-CI')
             ),
-            'producto_inexistente' => fn () => $service->aplicarMovimiento(
+            'producto_inexistente' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAIS404', '1.000000']], 'ENTRADA_AJUSTE', 'QAIS-NEG-P404')
             ),
-            'producto_inactivo' => fn () => $service->aplicarMovimiento(
+            'producto_inactivo' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISINACT1', '1.000000']], 'ENTRADA_AJUSTE', 'QAIS-NEG-PI')
             ),
-            'servicio' => fn () => $service->aplicarMovimiento(
+            'servicio' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISSERV1', '1.000000']], 'ENTRADA_AJUSTE', 'QAIS-NEG-SERV')
             ),
-            'partidas_vacias' => fn () => $service->aplicarMovimiento(
+            'partidas_vacias' => fn () => $this->applyMovement($service,
                 $this->input($ids, [], 'ENTRADA_AJUSTE', 'QAIS-NEG-EMPTY')
             ),
-            'producto_duplicado' => fn () => $service->aplicarMovimiento(
+            'producto_duplicado' => fn () => $this->applyMovement($service,
                 $this->input($ids, [
                     ['QAISPROD1', '1.000000'],
                     ['QAISPROD1', '2.000000'],
                 ], 'ENTRADA_AJUSTE', 'QAIS-NEG-DUP')
             ),
-            'cantidad_cero' => fn () => $service->aplicarMovimiento(
+            'cantidad_cero' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISPROD1', '0.000000']], 'ENTRADA_AJUSTE', 'QAIS-NEG-ZERO')
             ),
-            'cantidad_negativa' => fn () => $service->aplicarMovimiento(
+            'cantidad_negativa' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISPROD1', '-1.000000']], 'ENTRADA_AJUSTE', 'QAIS-NEG-NEG')
             ),
-            'mas_de_6_decimales' => fn () => $service->aplicarMovimiento(
+            'mas_de_6_decimales' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISPROD1', '1.0000001']], 'ENTRADA_AJUSTE', 'QAIS-NEG-SCALE')
             ),
-            'fuera_de_rango' => fn () => $service->aplicarMovimiento(
+            'fuera_de_rango' => fn () => $this->applyMovement($service,
                 $this->input($ids, [['QAISPROD1', '1000000000000.000000']], 'ENTRADA_AJUSTE', 'QAIS-NEG-RANGE')
             ),
-            'usuario_inexistente' => fn () => $service->aplicarMovimiento(
+            'usuario_inexistente' => fn () => $this->applyMovement($service,
                 $this->input(array_replace($ids, ['admin_id' => 999999999]), [
                     ['QAISPROD1', '1.000000'],
                 ], 'ENTRADA_AJUSTE', 'QAIS-NEG-USER')
@@ -383,7 +411,7 @@ return new class implements DatabaseTest {
         $this->setBalance($pdo, $ids['almacen_id'], 'QAISPROD2', '5.000000');
         $beforeMovements = $this->movementCountByReference($pdo, 'QAIS-INSUF');
         $failed = $this->failsWithDomainError(
-            fn () => $service->aplicarMovimiento($this->input($ids, [
+            fn () => $this->applyMovement($service, $this->input($ids, [
                 ['QAISPROD2', '5.000001'],
             ], 'SALIDA_AJUSTE', 'QAIS-INSUF'))
         );
@@ -412,7 +440,7 @@ return new class implements DatabaseTest {
         $this->setBalance($pdo, $ids['almacen_id'], 'QAISROLLB', '1.000000');
 
         $failed = $this->failsWithDomainError(
-            fn () => $service->aplicarMovimiento($this->input($ids, [
+            fn () => $this->applyMovement($service, $this->input($ids, [
                 ['QAISROLLA', '2.000000'],
                 ['QAISROLLB', '5.000000'],
             ], 'SALIDA_AJUSTE', 'QAIS-ROLLBACK'))
@@ -444,16 +472,16 @@ return new class implements DatabaseTest {
             'QAISDEC2' => '1.000000',
             'QAISDEC3' => '123456789.123456',
         ] as $productId => $quantity) {
-            $service->aplicarMovimiento($this->input($ids, [
+            $this->applyMovement($service, $this->input($ids, [
                 [$productId, $quantity],
             ], 'ENTRADA_AJUSTE', 'QAIS-DEC-' . $productId));
             $results[$quantity] = $this->balance($pdo, $productId);
         }
 
-        $service->aplicarMovimiento($this->input($ids, [
+        $this->applyMovement($service, $this->input($ids, [
             ['QAISDEC4', '0.100000'],
         ], 'ENTRADA_AJUSTE', 'QAIS-DEC-SUM1'));
-        $service->aplicarMovimiento($this->input($ids, [
+        $this->applyMovement($service, $this->input($ids, [
             ['QAISDEC4', '0.200000'],
         ], 'ENTRADA_AJUSTE', 'QAIS-DEC-SUM2'));
 
@@ -473,10 +501,10 @@ return new class implements DatabaseTest {
         InventoryService $service,
         array $ids
     ): array {
-        $entry = $service->aplicarMovimiento($this->input($ids, [
+        $entry = $this->applyMovement($service, $this->input($ids, [
             ['QAISHIST1', '6.000000'],
         ], 'ENTRADA_AJUSTE', 'QAIS-HIST-1'));
-        $exit = $service->aplicarMovimiento($this->input($ids, [
+        $exit = $this->applyMovement($service, $this->input($ids, [
             ['QAISHIST1', '1.500000'],
         ], 'SALIDA_AJUSTE', 'QAIS-HIST-2'));
 
@@ -744,6 +772,7 @@ return new class implements DatabaseTest {
 
     private function cleanup(PDO $pdo): void
     {
+        $this->stage('cleanup_movimientos_detalle');
         $pdo->exec(
             "DELETE d
              FROM movimientos_inventario_detalle d
@@ -751,10 +780,12 @@ return new class implements DatabaseTest {
              WHERE m.referencia LIKE 'QAIS-%'
                 OR d.id_producto LIKE 'QAIS%'"
         );
+        $this->stage('cleanup_movimientos');
         $pdo->exec(
             "DELETE FROM movimientos_inventario
              WHERE referencia LIKE 'QAIS-%'"
         );
+        $this->stage('cleanup_existencias');
         $pdo->exec(
             "DELETE FROM existencias_producto
              WHERE id_producto LIKE 'QAIS%'"
