@@ -3,11 +3,15 @@
     const syncScopeBlock = (block) => {
         const company = block.querySelector('[data-scope-company]');
         const warehouses = Array.from(block.querySelectorAll('[data-scope-warehouse]'));
+        const counter = block.querySelector('[data-scope-company-count]');
         if (!company) return;
         warehouses.forEach((input) => {
             input.disabled = !company.checked;
             if (!company.checked) input.checked = false;
         });
+        if (counter) {
+            counter.textContent = `${warehouses.filter((input) => input.checked).length} de ${warehouses.length} asignados`;
+        }
     };
     document.querySelectorAll('[data-scope-company-block]').forEach((block) => {
         const company = block.querySelector('[data-scope-company]');

@@ -65,6 +65,7 @@ $rangeEnd = min($pages, $rangeStart + 4);
 
     <div class="table-scroll admin-users-table-scroll" role="region" aria-label="Usuarios administrativos" tabindex="0">
         <table class="data-table admin-users-table">
+            <colgroup><col class="admin-users-col-user"><col class="admin-users-col-email"><col class="admin-users-col-roles"><col class="admin-users-col-company"><col class="admin-users-col-status"><col class="admin-users-col-last-login"><col class="admin-users-col-actions"></colgroup>
             <thead><tr><th>Usuario</th><th>Correo</th><th>Roles</th><th>Empresas</th><th>Estado</th><th>Último acceso</th><th class="admin-users-table__actions-heading">Acciones</th></tr></thead>
             <tbody>
             <?php if ($rows === []): ?><tr><td colspan="7"><div class="users-empty-state"><strong>No se encontraron usuarios con los filtros actuales.</strong><span>Prueba otra búsqueda o cambia el estado seleccionado.</span><a class="button button--sm button--secondary" href="/admin/usuarios">Limpiar filtros</a></div></td></tr><?php endif; ?>
@@ -80,7 +81,7 @@ $rangeEnd = min($pages, $rangeStart + 4);
                 $hasMoreActions = $canSeeHistory || (($abilities['password'] ?? false) === true && !$deleted) || (($abilities['estado'] ?? false) === true && !$deleted);
                 ?>
                 <tr>
-                    <td class="admin-users-identity"><span class="admin-users-avatar" aria-hidden="true"><?= e($initials($name, $username)) ?></span><span><strong><?= e($name !== '' ? $name : $username) ?></strong><small class="table-subtext">@<?= e($username) ?></small></span></td>
+                    <td class="admin-users-identity"><span class="admin-users-avatar" aria-hidden="true"><?= e($initials($name, $username)) ?></span><span class="admin-users-identity__text"><strong class="admin-users-identity__name"><?= e($name !== '' ? $name : $username) ?></strong><small class="admin-users-identity__username">@<?= e($username) ?></small></span></td>
                     <td class="admin-users-email" title="<?= e($row['email'] ?? '') ?>"><?= e($row['email'] ?? '') ?></td>
                     <td><div class="admin-users-role-list"><?php if ($visibleRoles === []): ?><span class="users-muted">Sin roles</span><?php else: ?><?php foreach ($visibleRoles as $role): ?><span class="badge badge--neutral"><?= e($role) ?></span><?php endforeach; ?><?php if ($extraRoles > 0): ?><span class="badge badge--neutral" title="Más roles asignados">+<?= e($extraRoles) ?></span><?php endif; ?><?php endif; ?></div></td>
                     <td><div class="admin-users-company-summary"><strong><?= e($row['empresa_nombre'] ?? 'Sin alcance visible') ?></strong><?php if (!empty($row['almacen_nombre'])): ?><small class="table-subtext"><?= e($row['almacen_nombre']) ?></small><?php endif; ?></div></td>
@@ -90,10 +91,12 @@ $rangeEnd = min($pages, $rangeStart + 4);
                         <a class="button button--sm button--secondary" href="/admin/usuarios/<?= e($row['id']) ?>">Ver</a>
                         <?php if (($abilities['editar'] ?? false) === true && !$deleted): ?><a class="button button--sm button--secondary" href="/admin/usuarios/<?= e($row['id']) ?>/editar">Editar</a><?php endif; ?>
                         <?php if ($hasMoreActions): ?>
-                            <button class="button button--sm button--ghost admin-users-action-trigger" type="button" aria-haspopup="true" aria-expanded="false" data-user-actions-trigger><span aria-hidden="true">⋮</span><span class="sr-only">Más acciones para <?= e($username) ?></span></button>
+                            <button class="button button--sm button--ghost admin-users-action-trigger" type="button" aria-label="Más acciones para <?= e($username) ?>" aria-haspopup="true" aria-expanded="false" data-user-actions-trigger><span aria-hidden="true">⋮</span></button>
                             <div class="admin-users-action-menu" role="menu" hidden data-user-actions-panel>
+                                <a role="menuitem" href="/admin/usuarios/<?= e($row['id']) ?>">Ver detalle</a>
+                                <?php if (($abilities['editar'] ?? false) === true && !$deleted): ?><a role="menuitem" href="/admin/usuarios/<?= e($row['id']) ?>/editar">Editar</a><?php endif; ?>
                                 <?php if ($canSeeHistory): ?><a role="menuitem" href="/admin/usuarios/<?= e($row['id']) ?>/historial">Historial</a><?php endif; ?>
-                                <?php if (($abilities['password'] ?? false) === true && !$deleted): ?><a role="menuitem" href="/admin/usuarios/<?= e($row['id']) ?>#seguridad">Restablecer contraseña</a><?php endif; ?>
+                                <?php if (($abilities['password'] ?? false) === true && !$deleted): ?><a role="menuitem" href="/admin/usuarios/<?= e($row['id']) ?>#seguridad">Cambiar contraseña</a><?php endif; ?>
                                 <?php if (($abilities['estado'] ?? false) === true && !$deleted): ?>
                                     <span class="admin-users-action-menu__separator" role="separator"></span>
                                     <form method="post" action="/admin/usuarios/<?= e($row['id']) ?>/estado" data-confirm="<?= $active ? '¿Desactivar este usuario?' : '¿Activar este usuario?' ?>"><?= csrf_field($csrf) ?><input type="hidden" name="active" value="<?= $active ? '0' : '1' ?>"><button role="menuitem" type="submit"><?= $active ? 'Desactivar' : 'Activar' ?></button></form>

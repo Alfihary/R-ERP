@@ -472,8 +472,9 @@ $contextReturnTo = is_string($requestPath) && $requestPath !== '' && str_starts_
                                 <?php endforeach; ?>
                             </select>
                         </label>
-                        <label>
-                            <span>Almacén</span>
+                        <label class="app-context-switcher__control">
+                            <span class="app-context-switcher__icon" aria-hidden="true">⌂</span>
+                            <span class="app-context-switcher__label">Almacén</span>
                             <select name="active_warehouse_id" data-context-warehouse aria-label="Almacén activo">
                                 <?php foreach ((array) ($context['warehouses'] ?? []) as $warehouse): ?>
                                     <option value="<?= e($warehouse['id']) ?>" data-company-id="<?= e($warehouse['company_id']) ?>" <?= (int) ($activeWarehouse['id'] ?? 0) === (int) $warehouse['id'] ? 'selected' : '' ?>><?= e($warehouse['name']) ?></option>
