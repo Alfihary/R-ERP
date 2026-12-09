@@ -70,7 +70,7 @@ final class UserRepository
      */
     public function paginateAdmin(array $filters): array
     {
-        [$where, $parameters] = $this->adminConditions($filters);
+        [$where, $parameters] = $this->adminConditions($filters, 'u_page', 'p_page', 'ue_page', 'ua_page', 'ur_page');
         $perPage = max(1, min(50, (int) ($filters['per_page'] ?? 20)));
         $page = max(1, (int) ($filters['page'] ?? 1));
         $offset = ($page - 1) * $perPage;
@@ -80,9 +80,24 @@ final class UserRepository
                     u.ultimo_acceso_en,
                     p.primer_nombre, p.segundo_nombre,
                     p.apellido_paterno, p.apellido_materno,
-                    e.nombre AS empresa_nombre, a.nombre AS almacen_nombre,
-                    GROUP_CONCAT(DISTINCT r.nombre ORDER BY r.nombre SEPARATOR \' | \') AS roles
+                    GROUP_CONCAT(DISTINCT e.nombre ORDER BY e.nombre SEPARATOR ", ") AS empresa_nombre,
+                    GROUP_CONCAT(DISTINCT a.nombre ORDER BY a.nombre SEPARATOR ", ") AS almacen_nombre,
+                    GROUP_CONCAT(DISTINCT r.nombre ORDER BY r.nombre SEPARATOR " | ") AS roles
              FROM usuarios u
+             INNER JOIN (
+                 SELECT DISTINCT u_page.id, u_page.username
+                 FROM usuarios u_page
+                 LEFT JOIN perfiles_usuario p_page ON p_page.usuario_id = u_page.id
+                 LEFT JOIN usuario_empresas ue_page ON ue_page.usuario_id = u_page.id
+                    AND ue_page.activo = 1 AND ue_page.eliminado_en IS NULL
+                 LEFT JOIN usuario_almacenes ua_page ON ua_page.usuario_id = u_page.id
+                    AND ua_page.activo = 1 AND ua_page.eliminado_en IS NULL
+                 LEFT JOIN usuario_roles ur_page ON ur_page.usuario_id = u_page.id
+                    AND ur_page.activo = 1 AND ur_page.eliminado_en IS NULL
+                 WHERE ' . $where . '
+                 ORDER BY u_page.username, u_page.id
+                 LIMIT ' . $perPage . ' OFFSET ' . $offset . '
+             ) page_users ON page_users.id = u.id
              LEFT JOIN perfiles_usuario p ON p.usuario_id = u.id
              LEFT JOIN usuario_empresas ue ON ue.usuario_id = u.id
                 AND ue.activo = 1 AND ue.eliminado_en IS NULL
@@ -97,12 +112,10 @@ final class UserRepository
                 AND ur.activo = 1 AND ur.eliminado_en IS NULL
              LEFT JOIN roles r ON r.id = ur.rol_id
                 AND r.activo = 1 AND r.eliminado_en IS NULL
-             WHERE ' . $where . '
              GROUP BY u.id, u.username, u.email, u.activo, u.eliminado_en,
                       u.ultimo_acceso_en, p.primer_nombre, p.segundo_nombre,
-                      p.apellido_paterno, p.apellido_materno, e.nombre, a.nombre
-             ORDER BY u.username, u.id
-             LIMIT ' . $perPage . ' OFFSET ' . $offset
+                      p.apellido_paterno, p.apellido_materno
+             ORDER BY u.username, u.id'
         );
         $statement->execute($parameters);
 
@@ -157,7 +170,14 @@ final class UserRepository
     }
 
     /** @return array{0:string,1:array<string,mixed>} */
-    private function adminConditions(array $filters): array
+    private function adminConditions(
+        array $filters,
+        string $userAlias = 'u',
+        string $profileAlias = 'p',
+        string $companyAlias = 'ue',
+        string $warehouseAlias = 'ua',
+        string $roleAlias = 'ur'
+    ): array
     {
         $where = ['1=1'];
         $parameters = [];
@@ -165,26 +185,26 @@ final class UserRepository
         // DELETED remains an explicit filter only.
         $status = (string) ($filters['status'] ?? 'all');
         if ($status === 'active') {
-            $where[] = 'u.activo = 1 AND u.eliminado_en IS NULL';
+            $where[] = $userAlias . '.activo = 1 AND ' . $userAlias . '.eliminado_en IS NULL';
         } elseif ($status === 'inactive') {
-            $where[] = 'u.activo = 0 AND u.eliminado_en IS NULL';
+            $where[] = $userAlias . '.activo = 0 AND ' . $userAlias . '.eliminado_en IS NULL';
         } elseif ($status === 'deleted') {
-            $where[] = 'u.eliminado_en IS NOT NULL';
+            $where[] = $userAlias . '.eliminado_en IS NOT NULL';
         }
         $q = trim((string) ($filters['q'] ?? ''));
         if ($q !== '') {
-            $where[] = '(u.username LIKE :q_username OR u.email LIKE :q_email OR '
-                . 'CONCAT_WS(\' \', p.primer_nombre, p.segundo_nombre, '
-                . 'p.apellido_paterno, p.apellido_materno) LIKE :q_profile)';
+            $where[] = '(' . $userAlias . '.username LIKE :q_username OR ' . $userAlias . '.email LIKE :q_email OR '
+                . 'CONCAT_WS(\' \', ' . $profileAlias . '.primer_nombre, ' . $profileAlias . '.segundo_nombre, '
+                . $profileAlias . '.apellido_paterno, ' . $profileAlias . '.apellido_materno) LIKE :q_profile)';
             $search = '%' . $q . '%';
             $parameters['q_username'] = $search;
             $parameters['q_email'] = $search;
             $parameters['q_profile'] = $search;
         }
         foreach ([
-            'company_id' => 'ue.empresa_id',
-            'warehouse_id' => 'ua.almacen_id',
-            'role_id' => 'ur.rol_id',
+            'company_id' => $companyAlias . '.empresa_id',
+            'warehouse_id' => $warehouseAlias . '.almacen_id',
+            'role_id' => $roleAlias . '.rol_id',
         ] as $key => $column) {
             $value = filter_var($filters[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($value !== false) {

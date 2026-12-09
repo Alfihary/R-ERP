@@ -534,6 +534,27 @@ return static function (
         $auth,
         $scopeContext
     ): Response {
+        $fallback = '/app';
+        $returnTo = $request->input('return_to');
+        $redirectTarget = $fallback;
+        if (is_string($returnTo) && $returnTo !== '' && preg_match('/[\x00-\x20\\#]/', $returnTo) !== 1) {
+            $parts = parse_url($returnTo);
+            $path = is_array($parts) ? ($parts['path'] ?? null) : null;
+            $hasExternalAuthority = is_array($parts) && (
+                isset($parts['scheme']) || isset($parts['host']) || isset($parts['user'])
+                || isset($parts['pass']) || isset($parts['port'])
+            );
+            if (
+                is_string($path)
+                && $path !== ''
+                && str_starts_with($path, '/')
+                && !str_starts_with($path, '//')
+                && !$hasExternalAuthority
+                && !isset($parts['fragment'])
+            ) {
+                $redirectTarget = $path . (isset($parts['query']) && is_string($parts['query']) ? '?' . $parts['query'] : '');
+            }
+        }
         $user = $auth->user();
         $companyId = filter_var(
             $request->input('active_company_id'),
@@ -551,10 +572,10 @@ return static function (
                 (int) $companyId,
                 (int) $warehouseId
             )) {
-            return Response::redirect('/app?result=context_invalid');
+            return Response::redirect($fallback . '?result=context_invalid');
         }
 
-        return Response::redirect('/app');
+        return Response::redirect($redirectTarget);
     }, [$authMiddleware, $appPermissionMiddleware]);
 
     $router->post('/logout', static function (Request $request) use ($auth): Response {

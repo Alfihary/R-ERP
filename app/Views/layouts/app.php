@@ -97,6 +97,12 @@ $activeCompany = is_array($context['active_company'] ?? null)
 $activeWarehouse = is_array($context['active_warehouse'] ?? null)
     ? $context['active_warehouse']
     : null;
+$requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+$requestPath = parse_url($requestUri, PHP_URL_PATH);
+$requestQuery = parse_url($requestUri, PHP_URL_QUERY);
+$contextReturnTo = is_string($requestPath) && $requestPath !== '' && str_starts_with($requestPath, '/') && !str_starts_with($requestPath, '//')
+    ? $requestPath . (is_string($requestQuery) && $requestQuery !== '' ? '?' . $requestQuery : '')
+    : '/app';
 ?>
 <!doctype html>
 <html lang="es">
@@ -456,8 +462,10 @@ $activeWarehouse = is_array($context['active_warehouse'] ?? null)
                 <?php if (($context['has_scope'] ?? false) === true): ?>
                     <form class="app-context-switcher" method="post" action="/app/contexto" data-context-switcher>
                         <?= csrf_field($csrf) ?>
-                        <label>
-                            <span>Empresa</span>
+                        <input type="hidden" name="return_to" value="<?= e($contextReturnTo) ?>">
+                        <label class="app-context-switcher__control">
+                            <span class="app-context-switcher__icon" aria-hidden="true">▦</span>
+                            <span class="app-context-switcher__label">Empresa</span>
                             <select name="active_company_id" data-context-company aria-label="Empresa activa">
                                 <?php foreach ((array) ($context['available_companies'] ?? []) as $company): ?>
                                     <option value="<?= e($company['id']) ?>" <?= (int) ($activeCompany['id'] ?? 0) === (int) $company['id'] ? 'selected' : '' ?>><?= e($company['name']) ?></option>
