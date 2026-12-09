@@ -138,3 +138,35 @@
 @media (max-width: 48rem) { .admin-users-form-page--create .users-form-grid, .admin-user-access-grid, .admin-users-role-grid { grid-template-columns: 1fr; } }
 @media (max-width: 48rem) { .users-form-page-header { grid-template-columns: minmax(0, 1fr); row-gap: .65rem; } .users-form-page-header__actions { justify-content: flex-start; } }
 @media (max-width: 30rem) { .admin-users-form-page--create .admin-user-card { padding: .8rem; } .users-scope-company__header { align-items: flex-start; flex-direction: column; gap: .35rem; } .admin-user-form__actions { align-items: stretch; flex-direction: column-reverse; } .admin-user-form__actions .button { width: 100%; } }
+
+.admin-users-form-page--edit { width: 100%; max-width: 68rem; gap: 1rem; }
+.admin-users-form-page--edit .admin-users-form-page__header { display: block; width: 100%; padding-bottom: 0; }
+.users-edit-header__content { width: 100%; }
+.users-edit-header__heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: start; width: 100%; }
+.users-edit-header__title { min-width: 0; }
+.users-edit-header__title .eyebrow { margin: 0 0 .15rem; }
+.users-edit-header__title-line { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.users-edit-header__title-line h1 { margin: .15rem 0 .25rem; }
+.users-edit-header__title > p:last-child { max-width: 70ch; margin: 0; color: var(--color-muted); font-size: .9375rem; }
+.users-edit-header__identity { align-self: center; color: var(--color-muted); font-size: .8125rem; font-weight: 700; white-space: nowrap; }
+.admin-users-form-page--edit .admin-user-card { min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-bg); }
+.admin-users-form-page--edit .admin-user-card legend { padding: 0 .35rem; color: var(--color-ink); font-size: 1rem; font-weight: 800; }
+.admin-users-form-page--edit .admin-user-card__description { margin: 0; color: var(--color-muted); font-size: .8125rem; line-height: 1.4; }
+.admin-users-edit-general-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1rem; }
+.admin-users-edit-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: .8rem; }
+.admin-users-section-count { color: var(--color-muted); font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.admin-users-form-page--edit .admin-user-info-notice { margin-bottom: .8rem; }
+.admin-users-form-page--edit .admin-users-role-grid { gap: .55rem; }
+.admin-users-form-page--edit .admin-users-role-option { transition: border-color .15s ease, background-color .15s ease; }
+.admin-users-form-page--edit .admin-users-role-option.is-selected { border-color: var(--color-primary); background: var(--color-surface-strong); }
+.admin-users-role-option__heading { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; }
+.admin-users-role-option__heading .badge { min-height: 1.25rem; padding: .06rem .4rem; font-size: .65625rem; }
+.admin-users-form-page--edit .users-scope-company { padding: .7rem .75rem; }
+.admin-users-audit-note { margin: 0; color: var(--color-muted); font-size: .8125rem; }
+.admin-users-form-page--edit .admin-user-form__actions { align-items: center; }
+.admin-users-security-card { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); }
+.admin-users-security-card h2 { margin: 0 0 .25rem; color: var(--color-ink); font-size: 1rem; }
+.admin-users-security-card p { max-width: 70ch; margin: 0; color: var(--color-muted); font-size: .8125rem; line-height: 1.4; }
+.admin-users-security-card .button { flex: 0 0 auto; }
+@media (max-width: 48rem) { .users-edit-header__heading, .admin-users-edit-general-grid { grid-template-columns: 1fr; } .users-edit-header__identity { align-self: start; } .admin-users-edit-section-heading, .admin-users-security-card { align-items: flex-start; flex-direction: column; } .admin-users-security-card .button { width: fit-content; } }
+@media (max-width: 30rem) { .admin-users-form-page--edit .admin-user-card { padding: .8rem; } .admin-users-form-page--edit .admin-user-form__actions { align-items: stretch; flex-direction: column-reverse; } .admin-users-form-page--edit .admin-user-form__actions .button { width: 100%; } .admin-users-security-card .button { width: 100%; } }
