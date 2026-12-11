@@ -153,7 +153,7 @@ final class UserRepository
     {
         $statement = $this->connection->pdo()->prepare(
             'SELECT u.id, u.username, u.email, u.activo, u.eliminado_en,
-                    u.ultimo_acceso_en, p.primer_nombre, p.segundo_nombre,
+                    u.creado_en, u.ultimo_acceso_en, p.primer_nombre, p.segundo_nombre,
                     p.apellido_paterno, p.apellido_materno,
                     ue.empresa_id, ua.almacen_id
              FROM usuarios u

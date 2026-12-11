@@ -54,7 +54,12 @@ final class AdminUserController
     public function detail(Request $request, array $params): Response
     {
         $id = $this->idFromParams($params);
-        $detail = $this->userRead->detail($id);
+        $canSeeHistory = $this->can('auditoria.ver');
+        $detail = $this->userRead->detail(
+            $id,
+            $canSeeHistory ? $this->historyFilters($request->query()) : [],
+            $canSeeHistory
+        );
         if ($detail === null) {
             return $this->notFound();
         }
@@ -63,7 +68,7 @@ final class AdminUserController
         }
         return $this->wantsJson($request)
             ? Response::json(['data' => $detail])
-            : $this->renderRead('admin/users/detail', ['detail' => $detail], 'Detalle de usuario');
+            : $this->renderRead('admin/users/detail', ['detail' => $detail, 'canSeeHistory' => $canSeeHistory], 'Detalle de usuario');
     }
 
     /** @param array<string,string> $params */
